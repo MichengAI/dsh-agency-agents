@@ -146,8 +146,6 @@ export function mergeTeamMemberModelRequest(
   return mergeBatchExpertModelRequest(teamRaw, overrideRaw)
 }
 
-export { isHostToolVisible } from './settings-compat.js'
-
 /** 检测当前会话是否可见宿主提供的 `list_subagent_models` 工具。 */
 export function hasRouteDiscoveryTool(
   ctx: ModelSelectionContext | undefined,

@@ -19,7 +19,7 @@ export interface AgencySettings {
 }
 
 /** 兼容只有 enabled 的旧配置；内容与启用状态在同一 namespace 原子持久化。 */
-export const agencySettingsSchema = schema.object({
+export const agencySettingsSchema: schema<Record<string, unknown>> = schema.object({
   enabled: schema.array(schema.string()).default([]),
   customExperts: schema.array(schema.any()).default([]),
   customTeams: schema.array(schema.any()).default([]),

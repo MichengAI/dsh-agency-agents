@@ -494,12 +494,12 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       }, { id: 'a1' })).toBe(false)
       expect(warnSpy).not.toHaveBeenCalled()
 
-      expect(hasRouteDiscoveryTool({
-        tools: {
-          get: () => { throw new Error('unexpected composition error') },
-          registered: () => { throw new Error('broken registry') },
-        },
-      }, { id: 'a1' })).toBe(false)
+      const failingTools = {
+        get: () => { throw new Error('unexpected composition error') },
+        registered: () => { throw new Error('broken registry') },
+      }
+      expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
+      expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
       expect(warnSpy).toHaveBeenCalledTimes(2)
     } finally {
       warnSpy.mockRestore()
