@@ -666,6 +666,7 @@ describe('专家团宿主与远端集成', () => {
           const fakeTeammate = { id: 'agent-contract-check' }
           const scoped = createScope(c, fakeTeammate)
           box.teammate = scoped.ctx
+          box.teammateAgent = fakeTeammate
           scoped.ctx.tools.register(
             defineTool({
               name: 'send_message',
@@ -682,15 +683,26 @@ describe('专家团宿主与远端集成', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(box.teammate).toBeDefined()
 
-    // 正向断言：生产常量中的 6 个工具执行 restrict 不抛错
+    // 正向断言：生产常量中的 6 个工具执行 restrict 不抛错且不在其中混入 own 工具
+    expect(EXPERT_TOOL_DENY).not.toContain('send_message')
     expect(() => {
       box.teammate.tools.restrict({ deny: [...EXPERT_TOOL_DENY] })
     }).not.toThrow()
+    // 兼容 0.2.3-alpha.3+ (registered) 与早期版本 (get)：验证 restrict 生效且未误伤 read_file / send_message
+    const inspectTool = (name: string) =>
+      typeof box.teammate.tools.registered === 'function'
+        ? box.teammate.tools.registered(name, box.teammateAgent)
+        : box.teammate.tools.get(name, box.teammateAgent)
+    for (const denied of EXPERT_TOOL_DENY) {
+      expect(inspectTool(denied)).toBeUndefined()
+    }
+    expect(inspectTool('read_file')).toBeDefined()
+    expect(inspectTool('send_message')).toBeDefined()
 
-    // 哨兵断言：如果把 own 作用域工具混入 deny，真实 dsh-tools 必须直接抛错
+    // 哨兵断言：own 作用域工具不属于 inherited/global 工具，在 allow 校验中必须被真实 dsh-tools 拒绝
     expect(() => {
-      box.teammate.tools.restrict({ deny: [...EXPERT_TOOL_DENY, 'send_message'] })
-    }).toThrow(/names unknown global tool "send_message"/)
+      box.teammate.tools.restrict({ allow: ['send_message'] })
+    }).toThrow(/names unknown (?:global|inherited) tool "send_message"/)
   })
 
   it('受管专家子代理调用召唤工具会被 tools/pre-execute 门禁双重拦截', async () => {

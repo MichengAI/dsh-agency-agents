@@ -61,13 +61,29 @@ interface SessionLike {
   eventAt?: (seq: number) => { type?: unknown; data?: unknown } | undefined
 }
 
+interface AgentModelLike {
+  readonly current?: () => {
+    provider?: string
+    model?: string
+    reasoningEffort?: AgentOptions['reasoningEffort']
+  } | undefined
+}
+
+interface ToolsLookupLike {
+  get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
+  registered?: (name: string, agent?: unknown) => unknown
+}
+
+interface ToolStepLike {
+  readonly declarations?: ReadonlyArray<{ readonly name?: unknown }>
+}
+
 interface AgentLike {
   readonly options?: AgentOptions
+  readonly model?: AgentModelLike
   readonly session?: SessionLike
   readonly ctx?: {
-    readonly tools?: {
-      get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
-    }
+    readonly tools?: ToolsLookupLike
   }
 }
 
@@ -76,9 +92,7 @@ export interface ModelSelectionContext {
   readonly subagents?: {
     getProvider?: (name: string) => SubagentProviderLike | undefined
   }
-  readonly tools?: {
-    get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
-  }
+  readonly tools?: ToolsLookupLike
   readonly get?: (name: never, required?: boolean) => unknown
 }
 
@@ -134,35 +148,85 @@ export function mergeTeamMemberModelRequest(
   return mergeBatchExpertModelRequest(teamRaw, overrideRaw)
 }
 
+function lookupDiscoveryInTools(tools: ToolsLookupLike | undefined, agent: unknown, toolSet?: unknown): boolean {
+  if (tools === undefined) return false
+  if (typeof tools.get === 'function') {
+    try {
+      // DSH 0.2.3-alpha.3+ 移除第 3 参数 toolSet；仅在老宿主显式传入 toolSet 时透传 3 参。
+      const found = toolSet !== undefined
+        ? tools.get('list_subagent_models', agent, toolSet)
+        : tools.get('list_subagent_models', agent)
+      if (found !== undefined) return true
+    } catch {
+      // 无 root（ToolRegistryUnavailableError）或 PTC 模式下退回 registered() 检查注册可见性。
+    }
+  }
+  if (toolSet === undefined && typeof tools.registered === 'function') {
+    try {
+      return tools.registered('list_subagent_models', agent) !== undefined
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
 /** 检测当前会话是否可见宿主提供的 `list_subagent_models` 工具。 */
 export function hasRouteDiscoveryTool(
   ctx: ModelSelectionContext | undefined,
   agent: unknown,
   toolSet?: unknown,
+  toolStep?: unknown,
 ): boolean {
   if (agent === undefined || agent === null) return false
+  const stepDecls = (toolStep as ToolStepLike | undefined)?.declarations
+  if (Array.isArray(stepDecls) && stepDecls.some(entry => entry?.name === 'list_subagent_models')) {
+    return true
+  }
   try {
-    if (typeof ctx?.tools?.get === 'function') {
-      return ctx.tools.get('list_subagent_models', agent, toolSet) !== undefined
+    if (ctx?.tools !== undefined) {
+      return lookupDiscoveryInTools(ctx.tools, agent, toolSet)
     }
-    const agentTools = (agent as AgentLike).ctx?.tools
-    if (typeof agentTools?.get === 'function') {
-      return agentTools.get('list_subagent_models', agent, toolSet) !== undefined
-    }
+    return lookupDiscoveryInTools((agent as AgentLike).ctx?.tools, agent, toolSet)
   } catch {
     return false
   }
-  return false
 }
 
 /**
  * 读取当前父会话的有效模型选项。
- * 直接复用宿主 `parentAgentOptionsForDelegation`，并在轻量级对象缺失 `session.requestHeader` 或抛错时安全回退 `agent.options`。
+ * 兼容 DSH 0.2.3-alpha.3+ (`agent.model.current()`) 与 0.2.2-rc.2 ~ 0.2.3-alpha.2 (`session.requestHeader()`)，
+ * 并在轻量级对象缺失或抛错时安全回退 `agent.options`。
  */
 export function readParentAgentOptions(agent: unknown): AgentOptions {
   if (agent === undefined || agent === null || typeof agent !== 'object') return {}
   const record = agent as AgentLike
   const created = record.options ?? {}
+  if (typeof record.model?.current === 'function') {
+    try {
+      return parentAgentOptionsForDelegation({
+        options: created,
+        model: record.model,
+        ...(record.session === undefined ? {} : { session: record.session }),
+      } as unknown as Parameters<typeof parentAgentOptionsForDelegation>[0])
+    } catch {
+      try {
+        const current = record.model.current()
+        if (current !== undefined) {
+          const {
+            provider: _createdProvider,
+            model: _createdModel,
+            reasoningEffort: _createdReasoningEffort,
+            ...restCreated
+          } = created
+          return { ...restCreated, ...current }
+        }
+      } catch {
+        return { ...created }
+      }
+      return { ...created }
+    }
+  }
   if (typeof record.session?.requestHeader === 'function') {
     try {
       return parentAgentOptionsForDelegation({
@@ -170,6 +234,20 @@ export function readParentAgentOptions(agent: unknown): AgentOptions {
         session: record.session,
       } as unknown as Parameters<typeof parentAgentOptionsForDelegation>[0])
     } catch {
+      try {
+        const header = record.session.requestHeader()
+        if (header?.config !== undefined) {
+          const {
+            provider: _createdProvider,
+            model: _createdModel,
+            reasoningEffort: _createdReasoningEffort,
+            ...restCreated
+          } = created
+          return { ...restCreated, ...header.config }
+        }
+      } catch {
+        return { ...created }
+      }
       return { ...created }
     }
   }
@@ -274,11 +352,12 @@ export async function resolveChildModelOptions(params: {
   readonly locale: AgencyLocale
   readonly signal?: AbortSignal
   readonly toolSet?: unknown
+  readonly toolStep?: unknown
 }): Promise<AgentOptions | undefined> {
   const request = normalizeModelRequest(params.request)
   if (!hasModelSelectionRequest(request)) return undefined
 
-  const { ctx, providerName, agent, locale, signal, toolSet } = params
+  const { ctx, providerName, agent, locale, signal, toolSet, toolStep } = params
   const provider = ctx.subagents?.getProvider?.(providerName)
   if (provider === undefined) {
     throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
@@ -287,7 +366,7 @@ export async function resolveChildModelOptions(params: {
     throw new Error(formatHost(locale, 'error.providerNoAgentOptions', { provider: providerName }))
   }
 
-  const discoveryVisible = hasRouteDiscoveryTool(ctx, agent, toolSet)
+  const discoveryVisible = hasRouteDiscoveryTool(ctx, agent, toolSet, toolStep)
   const hint = discoveryVisible ? formatHost(locale, 'error.routeDiscoveryHint') : ''
   if (request.provider === undefined || request.model === undefined) {
     throw new Error(formatHost(
@@ -383,8 +462,9 @@ export async function resolveTeamMemberModels(params: {
   readonly teamLocale: TeamLocale
   readonly signal?: AbortSignal
   readonly toolSet?: unknown
+  readonly toolStep?: unknown
 }): Promise<Map<string, AgentOptions>> {
-  const { ctx, providerName, agent, targets, teamRequest, memberModels, locale, teamLocale, signal, toolSet } = params
+  const { ctx, providerName, agent, targets, teamRequest, memberModels, locale, teamLocale, signal, toolSet, toolStep } = params
   const result = new Map<string, AgentOptions>()
   const normalizedTeam = normalizeModelRequest(teamRequest)
   const overrides = new Map<string, TeamMemberModelOverride>()
@@ -418,7 +498,7 @@ export async function resolveTeamMemberModels(params: {
 
   // 先检查团队级本身是否只传了半边参数，避免被全员覆盖掩盖掉无效团队参数
   if (hasModelSelectionRequest(normalizedTeam) && (normalizedTeam.provider === undefined || normalizedTeam.model === undefined)) {
-    const hint = hasRouteDiscoveryTool(ctx, agent, toolSet) ? formatHost(locale, 'error.routeDiscoveryHint') : ''
+    const hint = hasRouteDiscoveryTool(ctx, agent, toolSet, toolStep) ? formatHost(locale, 'error.routeDiscoveryHint') : ''
     throw new Error(formatHost(
       locale,
       normalizedTeam.reasoning_effort === undefined ? 'error.modelPairRequired' : 'error.reasoningRequiresRoute',
@@ -447,6 +527,7 @@ export async function resolveTeamMemberModels(params: {
       locale,
       signal,
       toolSet,
+      toolStep,
     }, cache)
     if (resolved !== undefined) result.set(item.slug, resolved)
   }

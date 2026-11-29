@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentOptions } from '@deepseek-ai/dsh-agent'
 import {
+  hasRouteDiscoveryTool,
   mergeBatchExpertModelRequest,
   mergeTeamMemberModelRequest,
   readParentAgentOptions,
@@ -412,6 +413,43 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       provider: 'kimi',
       model: 'kimi-k3-pro',
     })
+
+    // DSH 0.2.3-alpha.3+ 通过 agent.model.current() 读取最新路线并覆盖创建期 options
+    const alpha3Agent = {
+      options: { provider: 'kimi', model: 'kimi-k3-pro', reasoningEffort: 'high' as AgentOptions['reasoningEffort'] },
+      model: { current: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) },
+    }
+    expect(readParentAgentOptions(alpha3Agent)).toEqual({
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+    })
+    expect(readParentAgentOptions({
+      options: { provider: 'kimi', model: 'kimi-k3-pro' },
+      model: { current: () => { throw new Error('broken model') } },
+    })).toEqual({
+      provider: 'kimi',
+      model: 'kimi-k3-pro',
+    })
+  })
+
+  it('hasRouteDiscoveryTool 兼容 0.2.3-alpha.3+ 两参 get、toolStep 声明及无 root 时的 registered 回退', () => {
+    const getSpy = vi.fn((name: string) => (name === 'list_subagent_models' ? { name } : undefined))
+    expect(hasRouteDiscoveryTool({ tools: { get: getSpy } }, { id: 'a1' })).toBe(true)
+    expect(getSpy).toHaveBeenCalledWith('list_subagent_models', { id: 'a1' })
+
+    expect(hasRouteDiscoveryTool(
+      { tools: { get: () => undefined } },
+      { id: 'a1' },
+      undefined,
+      { declarations: [{ name: 'list_subagent_models' }] },
+    )).toBe(true)
+
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: () => { throw new Error('ToolRegistryUnavailableError') },
+        registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+      },
+    }, { id: 'a1' })).toBe(true)
   })
 
   it('allowedRoutes 抛出 INVALID_MODEL_SELECTION_SETTINGS 时转为本地化错误，未知异常原样透传', async () => {

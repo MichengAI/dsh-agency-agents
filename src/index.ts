@@ -1092,6 +1092,7 @@ export function apply(ctx: Context, config: Config): void {
       locale,
       signal: exec.signal,
       toolSet: (exec as { toolSet?: unknown }).toolSet,
+      toolStep: (exec as { toolStep?: unknown }).toolStep,
     }, preflightCache)
     const { prompt: persona } = await personaSource.getPrompt(expert.slug, expert.division, locale)
     const run = await startSubagentRun(config.provider, {
@@ -1179,7 +1180,12 @@ export function apply(ctx: Context, config: Config): void {
         reasoning_effort: args.reasoning_effort,
       })
       if (hasModelSelectionRequest(topModelRequest) && (topModelRequest.provider === undefined || topModelRequest.model === undefined)) {
-        const hint = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, exec.agent, (exec as { toolSet?: unknown }).toolSet)
+        const hint = hasRouteDiscoveryTool(
+        ctx as unknown as ModelSelectionContext,
+        exec.agent,
+        (exec as { toolSet?: unknown }).toolSet,
+        (exec as { toolStep?: unknown }).toolStep,
+      )
           ? formatHost(locale, 'error.routeDiscoveryHint')
           : ''
         throw new Error(formatHost(
@@ -1305,6 +1311,7 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
             teamLocale: locale,
             signal: exec.signal,
             toolSet: (exec as { toolSet?: unknown }).toolSet,
+            toolStep: (exec as { toolStep?: unknown }).toolStep,
         });
         const engine = resolveTeamEngine(ctx, exec.agent, maxDepth, locale);
         if (engine.status.mode === 'native' && engine.service && engine.subagents) {

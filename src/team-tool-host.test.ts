@@ -9,7 +9,45 @@ import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 const hostRequire = createRequire(process.env.AGENCY_DSH_MANIFEST ?? import.meta.url)
 const { Context } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href) as typeof import('@deepseek-ai/cordis')
 const { ToolRuntime, defineTool } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-tools')).href) as typeof import('@deepseek-ai/dsh-tools')
+let NativeToolRegistry: (new () => unknown) | undefined
+try {
+  const pipelineMod = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-tools/pipeline')).href) as {
+    NativeToolRegistry?: new () => unknown
+  }
+  NativeToolRegistry = pipelineMod.NativeToolRegistry
+} catch {
+  NativeToolRegistry = undefined
+}
 const { SystemPrompt } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-system-prompt')).href) as typeof import('@deepseek-ai/dsh-system-prompt')
+
+function mountTestToolRoot(ctx: any, runtime: any): void {
+  if (typeof ctx.tools?.setExecutor === 'function') {
+    ctx.tools.setExecutor({
+      id: 'test',
+      select: () => true,
+      describe: (defs: any[]) => ({
+        schemas: defs.map(d => ({ name: d.name, description: d.description, parameters: d.parameters })),
+        knownNames: defs.map(d => d.name),
+      }),
+      execute: async () => ({ results: [] }),
+    })
+    return
+  }
+  if (typeof runtime.setRoot === 'function' && NativeToolRegistry !== undefined) {
+    runtime.setRoot(new NativeToolRegistry())
+  }
+}
+
+function readRuntimeSchemas(runtime: any): Array<{ name: string; description: unknown; parameters: unknown }> {
+  if (typeof runtime.schemas === 'function') {
+    return runtime.schemas()
+  }
+  return runtime.getAll().map((d: any) => ({
+    name: d.name,
+    description: d.description,
+    parameters: d.parameters,
+  }))
+}
 
 describe('真实宿主工具注册与模型提示组装', () => {
   it('locale 晚于插件激活时把初始 en 快照纠正为 zh，无需工具扫描或设置面板', async () => {
@@ -45,6 +83,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
     const ctx = new Context()
     new SystemPrompt(ctx, { includeHarnessIdentity: false, includeRuntimeContext: false })
     const runtime = new ToolRuntime(ctx)
+    mountTestToolRoot(ctx, runtime)
     let preference = 'en'
     const describeSettings = vi.fn(() => {
       // 宿主 describe 可能发出通知，刷新期间不能再次触发自己。
@@ -69,9 +108,9 @@ describe('真实宿主工具注册与模型提示组装', () => {
       }), locale)),
     )
     try {
-      for (let i = 0; i < 76; i++) runtime.schemas()
+      for (let i = 0; i < 76; i++) readRuntimeSchemas(runtime)
       expect(describeSettings).toHaveBeenCalledTimes(1)
-      const english = JSON.stringify(runtime.schemas())
+      const english = JSON.stringify(readRuntimeSchemas(runtime))
       expect(english).not.toMatch(/[\u3400-\u9fff]/u)
       ctx.emit('settings/document-updated', 'agency-agents' as SettingsNamespace, 2)
       await Promise.resolve()
@@ -80,16 +119,16 @@ describe('真实宿主工具注册与模型提示组装', () => {
       preference = 'zh'
       for (let i = 0; i < 10; i++) ctx.emit('settings/document-updated', 'locale' as SettingsNamespace, 2)
       // 即使通知来自 schema 扫描栈，也只读取快照，不同步重算。
-      expect(JSON.stringify(runtime.schemas())).toBe(english)
+      expect(JSON.stringify(readRuntimeSchemas(runtime))).toBe(english)
       await Promise.resolve()
       await Promise.resolve()
       expect(describeSettings).toHaveBeenCalledTimes(2)
-      expect(JSON.stringify(runtime.schemas())).toContain('专家团稳定标识或完整名称。')
+      expect(JSON.stringify(readRuntimeSchemas(runtime))).toContain('专家团稳定标识或完整名称。')
 
       preference = 'en'
       ctx.emit('settings/document-updated', 'locale' as SettingsNamespace, 3)
       await Promise.resolve()
-      expect(JSON.stringify(runtime.schemas())).toBe(english)
+      expect(JSON.stringify(readRuntimeSchemas(runtime))).toBe(english)
       expect(describeSettings).toHaveBeenCalledTimes(3)
 
       ctx.emit('settings/document-updated', 'locale' as SettingsNamespace, 4)
@@ -106,14 +145,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
     const ctx = new Context()
     const prompt = new SystemPrompt(ctx, { includeHarnessIdentity: false, includeRuntimeContext: false })
     const runtime = new ToolRuntime(ctx)
-    if (typeof (ctx as any).tools?.setExecutor === 'function') {
-      (ctx as any).tools.setExecutor({
-        id: 'test',
-        select: () => true,
-        describe: (defs: any[]) => ({ schemas: defs.map(d => ({ name: d.name, description: d.description, parameters: d.parameters })), knownNames: defs.map(d => d.name) }),
-        execute: async () => ({ results: [] })
-      })
-    }
+    mountTestToolRoot(ctx, runtime)
     let locale: 'zh' | 'en' = 'zh'
     const dispose = runtime.register(localizeTeamTool(defineTool({
       name: 'get_expert_team', description: '专家团只能在主会话中召唤。',
@@ -128,7 +160,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
       const english = await prompt.assemble()
       expect(JSON.stringify(english.tools)).toContain('Expert teams can only')
       expect(JSON.stringify(english.tools)).not.toMatch(/[\u3400-\u9fff]/u)
-      expect(JSON.stringify(runtime.schemas())).not.toMatch(/[\u3400-\u9fff]/u)
+      expect(JSON.stringify(readRuntimeSchemas(runtime))).not.toMatch(/[\u3400-\u9fff]/u)
       locale = 'zh'
       expect(JSON.stringify((await prompt.assemble()).tools)).toContain('专家团稳定标识或完整名称。')
       expect(JSON.stringify(chinese.tools)).toContain('专家团只能在主会话中召唤。')
