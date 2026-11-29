@@ -501,6 +501,17 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
       expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
       expect(warnSpy).toHaveBeenCalledTimes(2)
+
+      // 超过 32 种不同异常后只追加一条抑制提示，后续错误不再刷屏
+      warnSpy.mockClear()
+      let seq = 0
+      const burstTools = {
+        get: () => { throw new Error(`err-${++seq}`) },
+      }
+      for (let i = 0; i < 35; i += 1) {
+        expect(hasRouteDiscoveryTool({ tools: burstTools }, { id: 'a1' })).toBe(false)
+      }
+      expect(warnSpy).toHaveBeenCalledTimes(33)
     } finally {
       warnSpy.mockRestore()
     }

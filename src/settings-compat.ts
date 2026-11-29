@@ -423,7 +423,14 @@ function warnUnexpectedToolLookupOnce(
     warnedToolLookupErrors.set(target, seen)
   }
   if (seen.has(key)) return
-  if (seen.size < 32) seen.add(key)
+  if (seen.size >= 32) {
+    if (!seen.has('*')) {
+      seen.add('*')
+      console.warn?.('[agency-agents] too many unexpected tool lookup errors; suppressing further warnings for this tools instance')
+    }
+    return
+  }
+  seen.add(key)
   console.warn?.(`[agency-agents] tools.${method}(%s) failed:`, toolName, error)
 }
 

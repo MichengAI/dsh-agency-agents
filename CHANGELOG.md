@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1] - 2026-11-29
+
+- **Full Compatibility with DeepSeek Harness `0.2.3-alpha.3`**:
+  - **Model Selection & Prompt Guidance Continuity**: Adapted expert and expert-team model selection, route discovery hints, and team collaboration checks to run reliably on DeepSeek Harness `0.2.3-alpha.3` (including PTC and step-scoped tool modes) while preserving full backward compatibility down to `0.2.2-rc.2`;
+  - **Diagnostic Resilience**: Unexpected host tool-lookup failures now log a deduplicated warning per session instead of failing silently or flooding logs;
+  - **Support Matrix & Documentation**: Aligned development dependencies, CI host compatibility matrix, and multi-language README compatibility notes to cover `0.2.3-alpha.3`.
+
 ## [1.4.0] - 2026-11-27
 
 - **Per-Task Model & Reasoning Selection for Experts and Teams via Natural Language** ([#47](https://github.com/MichengAI/dsh-agency-agents/issues/47)):
