@@ -1181,11 +1181,11 @@ export function apply(ctx: Context, config: Config): void {
       })
       if (hasModelSelectionRequest(topModelRequest) && (topModelRequest.provider === undefined || topModelRequest.model === undefined)) {
         const hint = hasRouteDiscoveryTool(
-        ctx as unknown as ModelSelectionContext,
-        exec.agent,
-        (exec as { toolSet?: unknown }).toolSet,
-        (exec as { toolStep?: unknown }).toolStep,
-      )
+          ctx as unknown as ModelSelectionContext,
+          exec.agent,
+          (exec as { toolSet?: unknown }).toolSet,
+          (exec as { toolStep?: unknown }).toolStep,
+        )
           ? formatHost(locale, 'error.routeDiscoveryHint')
           : ''
         throw new Error(formatHost(

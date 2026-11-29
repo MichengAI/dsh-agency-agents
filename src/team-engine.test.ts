@@ -130,6 +130,31 @@ describe('0.2.2-rc.2+ 新版内置 Agent Team 协同适配', () => {
       state: 'disabled',
       mode: 'subagent',
     })
+
+    // 0.2.3-alpha.3+ PTC 模式（get 返回 undefined）及无 root 抛错时应通过 registered 检测团队控制工具就绪状态
+    v2.setEnabled(true)
+    const ptcAgent = {
+      ctx: {
+        tools: {
+          get: () => undefined,
+          registered: (_name: string, scope?: unknown) => (scope === ptcAgent ? {} : undefined),
+        },
+      },
+    }
+    expect(resolveTeamEngine(v2.ctx as never, ptcAgent as never).status.mode).toBe('native')
+
+    const noRootAgent = {
+      ctx: {
+        tools: {
+          get: () => { throw new Error('ToolRegistryUnavailableError') },
+          registered: (name: string) => (name === 'send_message' ? undefined : {}),
+        },
+      },
+    }
+    expect(resolveTeamEngine(v2.ctx as never, noRootAgent as never).status).toMatchObject({
+      state: 'disabled',
+      mode: 'subagent',
+    })
   })
 
   it('v2 模式下仅拦截本插件队友的递归委派，放行通信工具', () => {

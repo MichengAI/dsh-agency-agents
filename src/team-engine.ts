@@ -9,6 +9,7 @@ import { SessionId } from '@deepseek-ai/dsh-session';
 import { recordSubagentConfig, forgetSubagentConfig } from './subagent-registry.js';
 import { executeTeam } from './team-runtime.js';
 import type { TeamEngineStatus } from './team-contract.js';
+import { isHostToolVisible, type ToolsLookupLike } from './model-selection.js';
 
 export const EXPERT_TOOL_DENY = [
     'summon_expert',
@@ -157,7 +158,8 @@ export function resolveTeamEngine(ctx: Context, agent?: Agent, maxDepth?: number
                 sessionEnabled = false;
             }
         }
-        const toolsReady = !agent || (sessionEnabled && ['team_task_create', 'team_task_list', 'team_task_update', 'list_agents', 'wait_agent', 'send_message'].every(name => agent.ctx?.tools?.get?.(name, agent) !== undefined));
+        const agentTools = agent?.ctx?.tools as ToolsLookupLike | undefined;
+        const toolsReady = !agent || (sessionEnabled && ['team_task_create', 'team_task_list', 'team_task_update', 'list_agents', 'wait_agent', 'send_message'].every(name => isHostToolVisible(agentTools, name, agent)));
         return { service, subagents, status: detectTeamEngine(service, true, toolsReady, maxDepth, locale, subagents) };
     }
     return { service: undefined, subagents: undefined, status: detectTeamEngine(service, hostHasAgentTeam(), true, maxDepth, locale, subagents) };

@@ -450,6 +450,38 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
         registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
       },
     }, { id: 'a1' })).toBe(true)
+
+    // PTC 模式下 get('list_subagent_models') 正常返回 undefined（根只暴露 run_code），须继续检查 registered
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: () => undefined,
+        registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+      },
+    }, { id: 'a1' })).toBe(true)
+
+    // 未注册或被 restrict 禁用时，get 与 registered 均返回 undefined
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: () => undefined,
+        registered: () => undefined,
+      },
+    }, { id: 'a1' })).toBe(false)
+
+    // 老宿主显式传入 toolSet 时透传 3 参 get，且不再越过 toolSet 准入回退 registered
+    const legacySet = { id: 'step-set' }
+    const legacyGet = vi.fn((name: string, _agent?: unknown, set?: unknown) => (
+      name === 'list_subagent_models' && set === legacySet ? { name } : undefined
+    ))
+    const legacyRegistered = vi.fn(() => ({ name: 'list_subagent_models' }))
+    expect(hasRouteDiscoveryTool({ tools: { get: legacyGet, registered: legacyRegistered } }, { id: 'a1' }, legacySet)).toBe(true)
+    expect(legacyGet).toHaveBeenCalledWith('list_subagent_models', { id: 'a1' }, legacySet)
+    expect(legacyRegistered).not.toHaveBeenCalled()
+
+    // ctx.tools 缺少查询方法（空对象）时回退到 agent.ctx.tools
+    expect(hasRouteDiscoveryTool(
+      { tools: {} },
+      { id: 'a1', ctx: { tools: { get: (name: string) => (name === 'list_subagent_models' ? { name } : undefined) } } },
+    )).toBe(true)
   })
 
   it('allowedRoutes 抛出 INVALID_MODEL_SELECTION_SETTINGS 时转为本地化错误，未知异常原样透传', async () => {
