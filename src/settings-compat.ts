@@ -387,3 +387,58 @@ export async function setAgencyComposerRecommend(ctx: Context, namespace: string
   })
   return enabled
 }
+
+/** 兼容 DSH 0.2.2-rc.2~0.2.3-alpha.2（三参 get）与 0.2.3-alpha.3+（两参 get / registered）的最小工具查询接口。 */
+export interface ToolsLookupLike {
+  get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
+  registered?: (name: string, agent?: unknown) => unknown
+}
+
+export function hasToolLookupMethod(tools: ToolsLookupLike | undefined): tools is ToolsLookupLike {
+  return tools !== undefined && (typeof tools.get === 'function' || typeof tools.registered === 'function')
+}
+
+function isToolRegistryUnavailableError(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false
+  const record = error as { name?: unknown; code?: unknown; message?: unknown }
+  return record.name === 'ToolRegistryUnavailableError'
+    || record.code === 'TOOL_REGISTRY_UNAVAILABLE'
+    || (typeof record.message === 'string' && /ToolRegistryUnavailableError/i.test(record.message))
+}
+
+/**
+ * 检查指定工具对当前 `agent` 是否可见。
+ * - 先调用 `tools.get`：仅在老宿主显式传入 `toolSet` 时走 3 参签名，避免向 2 参路径传入多余实参；
+ * - 若 `toolSet === undefined` 且 `get` 抛错（无 root `ToolRegistryUnavailableError`）或返回 `undefined`（如 PTC 模式仅暴露 `run_code`），
+ *   继续通过 `tools.registered` 检查分层注册与 `tools.restrict()` 限制后的可见性；
+ * - 对非 `ToolRegistryUnavailableError` 的意外异常输出 warn 诊断日志，避免排障时静默吞错。
+ */
+export function isHostToolVisible(
+  tools: ToolsLookupLike | undefined,
+  toolName: string,
+  agent: unknown,
+  toolSet?: unknown,
+): boolean {
+  if (tools === undefined) return false
+  if (typeof tools.get === 'function') {
+    try {
+      const found = toolSet !== undefined
+        ? tools.get(toolName, agent, toolSet)
+        : tools.get(toolName, agent)
+      if (found !== undefined) return true
+    } catch (error) {
+      if (!isToolRegistryUnavailableError(error)) {
+        console.warn?.('[agency-agents] tools.get(%s) failed:', toolName, error)
+      }
+    }
+  }
+  if (toolSet === undefined && typeof tools.registered === 'function') {
+    try {
+      return tools.registered(toolName, agent) !== undefined
+    } catch (error) {
+      console.warn?.('[agency-agents] tools.registered(%s) failed:', toolName, error)
+      return false
+    }
+  }
+  return false
+}

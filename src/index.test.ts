@@ -2382,6 +2382,18 @@ describe('summon_experts', () => {
     const section = sections.find((s) => s.name === 'agency:experts')!
 
     expect(section.text({ agent: { session: { header: {} } } })).not.toContain('list_subagent_models')
+    // DSH 0.2.3-alpha.3+ systemPrompt.assemble 传入 toolStep 时可直接从声明识别
+    expect(section.text({
+      agent: { session: { header: {} } },
+      toolStep: { declarations: [{ name: 'list_subagent_models' }] },
+    })).toContain('list_subagent_models')
+    const teamsSection = sections.find((s) => s.name === 'agency:teams')!
+    expect(teamsSection.text({ agent: { session: { header: {} } } })).not.toContain('list_subagent_models')
+    expect(teamsSection.text({
+      agent: { session: { header: {} } },
+      toolStep: { declarations: [{ name: 'list_subagent_models' }] },
+    })).toContain('list_subagent_models')
+
     discoveryVisible = true
     const withDiscovery = section.text({ agent: { session: { header: {} } } })
     expect(withDiscovery).toContain('list_subagent_models')

@@ -1543,7 +1543,7 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
     execute: (_args, exec) => openCreationEditor('team', exec),
   }))
 ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
-        const agent = (context as {
+        const stepCtx = context as {
             agent?: {
                 session?: {
                     header?: {
@@ -1551,10 +1551,13 @@ ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
                     };
                 };
             };
-        }).agent;
+            toolSet?: unknown;
+            toolStep?: unknown;
+        };
+        const agent = stepCtx.agent;
         if (agent?.session?.header?.parentSession !== undefined) return '';
         const locale = teamLocale();
-        const modelGuide = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent)
+        const modelGuide = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent, stepCtx.toolSet, stepCtx.toolStep)
             ? ' ' + teamText(locale, '如用户明确指定模型、推理强度或省钱/快速模型策略，请先调用 list_subagent_models 查询已授权路线再传入召唤参数；否则省略模型参数以沿用当前会话模型。若无可用授权模型，提示用户到宿主子智能体设置开启并勾选。')
             : '';
         return teamText(locale, '收到 <agency-team id="…" /> 时，将 id 的值原样填入 get_expert_team 和 summon_expert_team 的 team 参数，不要使用显示名称。') + '\n\n'
@@ -1565,9 +1568,14 @@ ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
     name: 'agency:experts',
     order: 117,
     text: (context) => {
-      const agent = (context as { agent?: { session?: { header?: { parentSession?: unknown } } } }).agent
+      const stepCtx = context as {
+        agent?: { session?: { header?: { parentSession?: unknown } } }
+        toolSet?: unknown
+        toolStep?: unknown
+      }
+      const agent = stepCtx.agent
       if (agent?.session?.header?.parentSession !== undefined) return ''
-      const modelGuidance = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent)
+      const modelGuidance = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent, stepCtx.toolSet, stepCtx.toolStep)
         ? '\nOmit `provider`, `model`, and `reasoning_effort` by default so experts inherit the current conversation model. Only when the user explicitly requests a specific model, reasoning effort, or a cheaper/faster model strategy, call `list_subagent_models` first to inspect authorized routes, then pass them to `summon_expert` or `summon_experts` (if no route is authorized, ask the user to enable and select allowed models in Host subagent settings).'
         : ''
       return '## Agency expert mode\nThe parent session has a roster of domain experts from The Agency (specialists across 22 divisions, individually enable/disable; ALL are disabled by default, and the user enables some in the Agency settings tab). A composer selection inserts one enabled expert as a native reference chip; all remaining draft text is that expert\'s task. When the user message already names experts, call summon_expert or summon_experts immediately. Summarize that message into the user goal, constraints, and file paths; do not pass the raw text when it is long. Do not call list_experts, read the project, or do the analysis yourself. Experts read the files and produce the analysis; the parent only synthesizes their results. Call list_experts only when the user did not name an expert. summon_experts runs at most 8 experts; partial results are returned if some fail. A disabled expert cannot be summoned. When calling either tool, pass only a short brief: the user goal, constraints, and file paths. Do not paste source, CSS, HTML, or quoted code into the tool argument; an unescaped quote makes the JSON invalid and no expert starts. Each task must stay within ' + getTaskMaxChars() + ' characters. Experts read the files themselves.\nWhen the user asks to create or customize an expert or team, use propose_custom_expert or propose_expert_team. Present the draft in the user’s language and invite changes or explicit confirmation. Include member names, slugs, assignments and reasons for teams. Do not write draft files or ask users to copy-paste. After explicit confirmation in any language, call the matching open editor tool; its card requires a positive selection and submission. A deliberate preview-link click is also available when the rendered draft includes that link.' + modelGuidance

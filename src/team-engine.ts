@@ -1,4 +1,4 @@
-import { resolveHostModule } from './settings-compat.js';
+import { isHostToolVisible, resolveHostModule, type ToolsLookupLike } from './settings-compat.js';
 import { readAgencyLocale } from './i18n.js';
 import { localizeTeam } from './team-content-en.js';
 import { teamText, type TeamLocale } from './team-i18n.js';
@@ -9,7 +9,6 @@ import { SessionId } from '@deepseek-ai/dsh-session';
 import { recordSubagentConfig, forgetSubagentConfig } from './subagent-registry.js';
 import { executeTeam } from './team-runtime.js';
 import type { TeamEngineStatus } from './team-contract.js';
-import { isHostToolVisible, type ToolsLookupLike } from './model-selection.js';
 
 export const EXPERT_TOOL_DENY = [
     'summon_expert',

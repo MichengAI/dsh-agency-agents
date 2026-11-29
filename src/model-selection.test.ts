@@ -482,6 +482,28 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       { tools: {} },
       { id: 'a1', ctx: { tools: { get: (name: string) => (name === 'list_subagent_models' ? { name } : undefined) } } },
     )).toBe(true)
+
+    // ToolRegistryUnavailableError 静默降级；意外异常在安全降级同时输出 warn 诊断日志
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(hasRouteDiscoveryTool({
+        tools: {
+          get: () => { throw Object.assign(new Error('no root'), { code: 'TOOL_REGISTRY_UNAVAILABLE' }) },
+          registered: () => undefined,
+        },
+      }, { id: 'a1' })).toBe(false)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      expect(hasRouteDiscoveryTool({
+        tools: {
+          get: () => { throw new Error('unexpected composition error') },
+          registered: () => { throw new Error('broken registry') },
+        },
+      }, { id: 'a1' })).toBe(false)
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 
   it('allowedRoutes 抛出 INVALID_MODEL_SELECTION_SETTINGS 时转为本地化错误，未知异常原样透传', async () => {
