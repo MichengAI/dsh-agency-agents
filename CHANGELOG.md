@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.2] - 2026-12-02
+
+- **Compact Expert Picker Button on Narrow Composer Rows** ([#48](https://github.com/MichengAI/dsh-agency-agents/issues/48)):
+  - **Adaptive Icon-Only Mode**: In narrow composer layouts (such as mobile portrait views), the Experts picker button automatically collapses its text label to show only the icon and dropdown chevron while keeping its tooltip and accessible name, avoiding crowding with permission, model, or voice controls and restoring the full label whenever width permits.
+
 ## [1.4.1] - 2026-11-29
 
 - **Full Compatibility with DeepSeek Harness `0.2.3-alpha.3`**:
