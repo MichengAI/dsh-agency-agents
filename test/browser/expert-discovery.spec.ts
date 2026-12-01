@@ -133,6 +133,19 @@ test('空白正文选择专家后自动填入示例，原生标签及附件保�
   await expect(page.getByRole('button', { name: '专家', exact: true })).toBeFocused()
 })
 
+test('手机英文入口在 <=460px 容器下收起文字但保留可访问名称并正常打开弹窗', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.goto('/?discovery&en')
+  await page.addStyleTag({ content: '.fixture-composer{container-type:inline-size}' })
+  await expect(page.locator('.aag-btn-label')).toBeHidden()
+  const btn = page.getByRole('button', { name: 'Experts', exact: true })
+  const box = await btn.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.width).toBeLessThanOrEqual(40)
+  await btn.click()
+  await expect(page.getByRole('dialog', { name: 'Experts' })).toBeVisible()
+})
+
 test('手机英文入口保持紧凑并处理无结果', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/?discovery&en')

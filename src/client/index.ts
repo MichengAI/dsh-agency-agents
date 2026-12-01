@@ -1010,6 +1010,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
   const catalog = React.useSyncExternalStore(
     listener => subscribeCatalog(props.remote, listener),
     () => catalogState(props.remote),
+    () => catalogState(props.remote),
   )
   const close = (restoreFocus = false): void => {
     epoch.current++

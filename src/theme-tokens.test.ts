@@ -51,7 +51,7 @@ test('输入框专家按钮全面由宿主官方原语 Button 接管，彻底清
   assert.match(COMPOSER_CSS, /\.aag-btn-wrap button:hover:not\(:disabled\)[^}]*color:var\(--dsw-alias-label-secondary\)/, '悬浮态保持宿主底栏次级灰色阶，不突变为深色主色')
   assert.match(COMPOSER_CSS, /\.aag-btn-wrap\{[^}]*flex:0 1 auto;min-width:0;max-width:100%/, '输入框按钮允许随窄行收缩，不死锁水平空间')
   assert.match(COMPOSER_CSS, /\.aag-btn-wrap button\{[^}]*min-width:0;max-width:100%;overflow:hidden/, '按钮链路保持 min-width:0 与裁剪约束')
-  assert.match(COMPOSER_CSS, /@container \(width<=460px\)\{\.aag-btn-label\{display:none\}\.aag-btn-wrap button\{padding:0 2px;gap:2px\}\}/, '对齐宿主 <=460px 容器断点收起文字只保留图标与箭头')
+  assert.match(COMPOSER_CSS, /@container \(width<=460px\)\{\.aag-btn-label\{display:none\}\.aag-btn-wrap button\{padding:0 2px;gap:2px\}\}/, '对齐宿主权限选择触发器 <=460px 容器断点收起文字（输入栏自身断点为 <=560px）')
   assert.doesNotMatch(COMPOSER_CSS, /data-mobile-nav/, '不嗅探第三方移动端插件私有属性')
   assert.match(COMPOSER_CSS, /\.aag-btn-chevron\{[^}]*transition:transform 120ms ease/, 'Chevron 展开具备平滑过渡动效')
   assert.match(COMPOSER_CSS, /transform:rotate\(180deg\)/, '展开态 Chevron 顺滑旋转 180 度')

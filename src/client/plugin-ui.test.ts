@@ -166,3 +166,36 @@ test('团队弹窗内容样式不改宿主关闭按钮，也不给宿主输入�
   assert.match(html, /agt-dialog/)
   assert.doesNotMatch(TEAM_CSS, /\.agt-dialog input,/)
 })
+
+test('输入栏专家按钮真实渲染输出 aria-label，文字收起后仍保留可访问名称', async () => {
+  const { AgentsButton } = await import('./index.js')
+  const { zh, en } = await import('./locales.js')
+  const emptyCatalog = {
+    experts: [],
+    enabled: [],
+    revision: 0,
+  }
+  const stubRemote = {
+    getCatalog: async () => ({ ok: true as const, value: emptyCatalog }),
+    getEnabled: async () => ({ ok: true as const, value: { enabled: [], revision: 0 } }),
+    setEnabled: async () => ({ ok: true as const, value: { enabled: [], revision: 0 } }),
+    getPrompt: async () => ({ ok: true as const, value: { name: '', prompt: '' } }),
+    getCustomExpert: async () => { throw new Error('unused') },
+    saveCustomExpert: async () => { throw new Error('unused') },
+    deleteCustomExpert: async () => { throw new Error('unused') },
+    getPendingProposal: async () => ({ ok: true as const, value: null }),
+    getLatestProposal: async () => ({ ok: true as const, value: null }),
+  }
+  const zhHtml = renderToStaticMarkup(React.createElement(AgentsButton, {
+    remote: stubRemote,
+    getActive: () => 'zh' as const,
+    t: (key) => (zh as Record<string, string>)[key] ?? key,
+  }))
+  const enHtml = renderToStaticMarkup(React.createElement(AgentsButton, {
+    remote: stubRemote,
+    getActive: () => 'en' as const,
+    t: (key) => (en as Record<string, string>)[key] ?? key,
+  }))
+  assert.match(zhHtml, /<button[^>]*aria-label="专家"[^>]*>.*<span class="aag-btn-label">专家<\/span>/)
+  assert.match(enHtml, /<button[^>]*aria-label="Experts"[^>]*>.*<span class="aag-btn-label">Experts<\/span>/)
+})
