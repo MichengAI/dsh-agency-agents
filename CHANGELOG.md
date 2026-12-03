@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.3] - 2026-12-03
+
+- **Fixed Expert Popover Misalignment and List Scrolling Under Mobile Soft Keyboards** ([#48](https://github.com/MichengAI/dsh-agency-agents/issues/48)):
+  - **Anchored Above Trigger Within the Visible Area**: On mobile browsers such as iPhone Safari, when focusing the search box opens the soft keyboard or lifts the composer bar, the Experts popover now recalibrates its placement and clamps its height to remain cleanly anchored above the Experts button inside the visible area above the keyboard instead of drifting off-screen or hiding behind it;
+  - **Scrollable Lists in Compressed Popups**: When available popup height is reduced by the soft keyboard, both the **Experts** list and the compact **Teams** list keep the mode tabs and search field fixed at the top while shrinking and scrolling the list region vertically so all matching entries remain reachable.
+
 ## [1.4.2] - 2026-12-02
 
 - **Compact Expert Picker Button on Narrow Composer Rows** ([#48](https://github.com/MichengAI/dsh-agency-agents/issues/48)):
