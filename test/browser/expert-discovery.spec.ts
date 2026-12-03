@@ -196,6 +196,24 @@ test('iOS 软键盘压缩 visualViewport 且外壳延迟抬升后，专家浮层
   })
   await page.waitForTimeout(100)
 
+  // 键盘压矮高度后，未筛选的完整列表应可滚动且末项不越出浮层底边。
+  const longListMetrics = await page.locator('.aag-discovery-results').evaluate((el) => {
+    const menu = el.closest('.aag-menu')!.getBoundingClientRect()
+    const results = el.getBoundingClientRect()
+    return {
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      resultsBottom: results.bottom,
+      menuBottom: menu.bottom,
+    }
+  })
+  expect(longListMetrics.clientHeight).toBeGreaterThan(60)
+  expect(longListMetrics.scrollHeight).toBeGreaterThan(longListMetrics.clientHeight)
+  expect(longListMetrics.resultsBottom).toBeLessThanOrEqual(longListMetrics.menuBottom + 1)
+  const lastRow = page.locator('.aag-discovery-row').last()
+  await lastRow.scrollIntoViewIfNeeded()
+  await expect(lastRow).toBeVisible()
+
   const search = page.getByRole('searchbox')
   await search.fill('UI')
   await expect(page.locator('.aag-discovery-row').first()).toContainText('UI 设计师')
@@ -209,4 +227,27 @@ test('iOS 软键盘压缩 visualViewport 且外壳延迟抬升后，专家浮层
   expect(menuBox!.y).toBeGreaterThanOrEqual(11.5)
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(triggerBox!.y)
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(430)
+})
+
+test('当 portal 包含块与视口存在偏差时，校准层同步修正上下间隙', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?discovery&all')
+  await page.addStyleTag({ content: 'body{height:844px;transform:translateY(-40px)}' })
+  const trigger = page.getByRole('button', { name: '专家', exact: true })
+  await trigger.click()
+  const menu = page.getByRole('dialog')
+  await expect(menu).toBeVisible()
+  const aboveTrigger = await trigger.boundingBox()
+  const aboveMenu = await menu.boundingBox()
+  expect(Math.abs((aboveMenu!.y + aboveMenu!.height) - (aboveTrigger!.y - 4))).toBeLessThanOrEqual(1.5)
+
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  await page.addStyleTag({ content: 'body{transform:translateY(40px)}.fixture-composer{top:16px;bottom:auto}' })
+  await trigger.click()
+  await expect(menu).toBeVisible()
+  const belowTrigger = await trigger.boundingBox()
+  const belowMenu = await menu.boundingBox()
+  expect(Math.abs(belowMenu!.y - (belowTrigger!.y + belowTrigger!.height + 4))).toBeLessThanOrEqual(1.5)
 })

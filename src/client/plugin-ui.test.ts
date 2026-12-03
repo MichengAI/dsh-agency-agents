@@ -137,6 +137,42 @@ test('computeExpertMenuCoords 在软键盘压缩 visualViewport 时仍用布局�
     const belowTight = computeExpertMenuCoords(topTrigger)
     expect(belowTight.coords.placement).toBe('below')
     expect(belowTight.coords.maxHeight).toBe(300 - 70 - 4 - 12)
+
+    // 可见带平移：offsetTop=120, scrollY=0 时应扣除 120px 顶部偏移；两者同步滚动为 120 时不重复扣减。
+    ;(globalThis as any).window.visualViewport = { width: 300, height: 430, offsetTop: 120, offsetLeft: 40 }
+    ;(globalThis as any).window.scrollY = 0
+    ;(globalThis as any).window.scrollX = 0
+    const panned = computeExpertMenuCoords({
+      getBoundingClientRect: () => ({
+        top: 380,
+        bottom: 410,
+        left: 10,
+        right: 44,
+        width: 34,
+        height: 30,
+      }),
+    } as unknown as HTMLElement)
+    expect(panned.coords.placement).toBe('above')
+    expect(panned.coords.bottom).toBe(844 - 380 + 4)
+    expect(panned.coords.maxHeight).toBe(380 - 4 - (120 + 12))
+    expect(panned.coords.left).toBe(40 + 12)
+
+    ;(globalThis as any).window.scrollY = 120
+    ;(globalThis as any).window.scrollX = 40
+    const syncedScroll = computeExpertMenuCoords({
+      getBoundingClientRect: () => ({
+        top: 380,
+        bottom: 410,
+        left: 10,
+        right: 44,
+        width: 34,
+        height: 30,
+      }),
+    } as unknown as HTMLElement)
+    expect(syncedScroll.coords.placement).toBe('above')
+    expect(syncedScroll.coords.bottom).toBe(844 - 380 + 4)
+    expect(syncedScroll.coords.maxHeight).toBe(360)
+    expect(syncedScroll.coords.left).toBe(12)
   } finally {
     (globalThis as any).window = originalWindow
     ;(globalThis as any).document = originalDocument
