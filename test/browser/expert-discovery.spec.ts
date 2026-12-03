@@ -196,23 +196,27 @@ test('iOS 软键盘压缩 visualViewport 且外壳延迟抬升后，专家浮层
   })
   await page.waitForTimeout(100)
 
-  // 键盘压矮高度后，未筛选的完整列表应可滚动且末项不越出浮层底边。
-  const longListMetrics = await page.locator('.aag-discovery-results').evaluate((el) => {
+  // 键盘压矮高度后，未筛选的完整列表应可真正滚到底部且末项落在浮层可视边界内。
+  const list = page.locator('.aag-discovery-results')
+  const longListMetrics = await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
     const menu = el.closest('.aag-menu')!.getBoundingClientRect()
     const results = el.getBoundingClientRect()
     return {
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
+      scrollTop: el.scrollTop,
       resultsBottom: results.bottom,
       menuBottom: menu.bottom,
     }
   })
   expect(longListMetrics.clientHeight).toBeGreaterThan(60)
   expect(longListMetrics.scrollHeight).toBeGreaterThan(longListMetrics.clientHeight)
+  expect(longListMetrics.scrollTop).toBeGreaterThan(0)
   expect(longListMetrics.resultsBottom).toBeLessThanOrEqual(longListMetrics.menuBottom + 1)
-  const lastRow = page.locator('.aag-discovery-row').last()
-  await lastRow.scrollIntoViewIfNeeded()
-  await expect(lastRow).toBeVisible()
+  const lastRowBox = await page.locator('.aag-discovery-row').last().boundingBox()
+  expect(lastRowBox).not.toBeNull()
+  expect(lastRowBox!.y + lastRowBox!.height).toBeLessThanOrEqual(longListMetrics.menuBottom + 1)
 
   const search = page.getByRole('searchbox')
   await search.fill('UI')

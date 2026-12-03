@@ -221,17 +221,24 @@ test('软键盘压缩可用高度后，专家团页签分段栏不被压扁且�
   expect(flexShrink).toBe('0')
   expect(tablistBox!.height).toBeGreaterThanOrEqual(beforeTablist!.height - 0.5)
 
-  const listMetrics = await page.locator('.agt-compact-list').evaluate((el) => {
+  const list = page.locator('.agt-compact-list')
+  const listMetrics = await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
     const menu = el.closest('.aag-menu')!.getBoundingClientRect()
-    const list = el.getBoundingClientRect()
+    const listRect = el.getBoundingClientRect()
     return {
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
-      listBottom: list.bottom,
+      scrollTop: el.scrollTop,
+      listBottom: listRect.bottom,
       menuBottom: menu.bottom,
     }
   })
   expect(listMetrics.clientHeight).toBeGreaterThan(40)
   expect(listMetrics.scrollHeight).toBeGreaterThan(listMetrics.clientHeight)
+  expect(listMetrics.scrollTop).toBeGreaterThan(0)
   expect(listMetrics.listBottom).toBeLessThanOrEqual(listMetrics.menuBottom + 1)
+  const lastCompactRowBox = await list.locator('.agt-compact-row').last().boundingBox()
+  expect(lastCompactRowBox).not.toBeNull()
+  expect(lastCompactRowBox!.y + lastCompactRowBox!.height).toBeLessThanOrEqual(listMetrics.menuBottom + 1)
 })
