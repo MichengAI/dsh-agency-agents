@@ -80,7 +80,9 @@ export const TEAM_CSS = `
 .agt-dialog.agt-picker .agt-picker-list span{display:flex;min-width:0;flex-direction:column}
 .agt-dialog.agt-picker .agt-picker-list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agt-dialog.agt-picker .agt-picker-list strong{font-size:14px}
-.agt-compact-list{overflow:auto;max-height:250px}
+.agt-compact{display:flex;flex-direction:column;flex:1;min-height:0}
+.agt-compact>[role="alert"]{flex:none}
+.agt-compact-list{flex:1;min-height:0;overflow:auto;max-height:250px;overscroll-behavior:contain}
 .agt-compact-row{display:flex;align-items:center;padding:4px 8px}
 .agt-compact-row>button:first-child{flex:1;display:flex;align-items:center;gap:8px;min-width:0;text-align:left;border:0;background:transparent;color:inherit;cursor:pointer;padding:8px}
 .agt-compact-row .agt-stack img{width:22px;height:22px;object-position:center 20%;border:2px solid var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2))}
@@ -88,8 +90,8 @@ export const TEAM_CSS = `
 .agt-compact-row>button:first-child>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agt-compact-row small{margin-left:8px;opacity:.65}
 .agt-compact-row>button:last-child{background:transparent;border:0;color:inherit;cursor:pointer}
-.agt-compact>.aag-host-input{box-sizing:border-box;width:calc(100% - 16px);margin:8px}
-.agt-compact .aag-host-input{box-sizing:border-box;width:calc(100% - 16px);margin:8px}
+.agt-compact>.aag-host-input{box-sizing:border-box;width:calc(100% - 16px);margin:8px;flex:none}
+.agt-compact .aag-host-input{box-sizing:border-box;width:calc(100% - 16px);margin:8px;flex:none}
 @media(max-width:560px){.agt-detail-head{align-items:flex-start;flex-wrap:wrap}.agt-editor .agt-prompt{min-height:240px}}
 @media(prefers-reduced-motion:reduce){.agt-dialog *{transition:none!important}}
 `

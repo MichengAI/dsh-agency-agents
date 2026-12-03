@@ -158,3 +158,55 @@ test('手机英文入口保持紧凑并处理无结果', async ({ page }) => {
   await page.getByRole('searchbox').fill('no-matching-expert-xyz')
   await expect(page.getByText('No matching experts. Try a different keyword.')).toBeVisible()
 })
+
+test('iOS 软键盘压缩 visualViewport 且外壳延迟抬升后，专家浮层仍贴在按钮上方可见带内', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    let customHeight: number | null = null
+    const proto = VisualViewport.prototype
+    const nativeHeight = Object.getOwnPropertyDescriptor(proto, 'height')?.get
+    Object.defineProperty(proto, 'height', {
+      configurable: true,
+      get() {
+        return customHeight ?? (nativeHeight ? nativeHeight.call(this) : window.innerHeight)
+      },
+    })
+    Object.assign(window, {
+      __setSoftKeyboard: (visibleHeight: number, delayFrameResize: boolean) => {
+        customHeight = visibleHeight
+        window.visualViewport?.dispatchEvent(new Event('resize'))
+        const shrinkFrame = () => {
+          document.documentElement.style.setProperty('--dsha-mobile-visible-vh', `${visibleHeight}px`)
+        }
+        if (delayFrameResize) {
+          requestAnimationFrame(() => requestAnimationFrame(shrinkFrame))
+        } else {
+          shrinkFrame()
+        }
+      },
+    })
+  })
+  await page.goto('/?discovery&all&shell=mobile')
+  const trigger = page.getByRole('button', { name: '专家', exact: true })
+  await trigger.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+
+  await page.evaluate(() => {
+    (window as unknown as { __setSoftKeyboard(h: number, delay: boolean): void }).__setSoftKeyboard(430, true)
+  })
+  await page.waitForTimeout(100)
+
+  const search = page.getByRole('searchbox')
+  await search.fill('UI')
+  await expect(page.locator('.aag-discovery-row').first()).toContainText('UI 设计师')
+
+  const triggerBox = await trigger.boundingBox()
+  const menuBox = await page.getByRole('dialog').boundingBox()
+  expect(triggerBox).not.toBeNull()
+  expect(menuBox).not.toBeNull()
+  expect(triggerBox!.y + triggerBox!.height).toBeLessThanOrEqual(430)
+  // 浮层底边必须停在触发按钮上方，且整块留在软键盘上方 [12, 430] 可见带内，绝不掉到下半屏。
+  expect(menuBox!.y).toBeGreaterThanOrEqual(11.5)
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(triggerBox!.y)
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(430)
+})

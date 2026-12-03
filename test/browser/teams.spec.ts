@@ -175,3 +175,63 @@ test('设计稿同尺寸视觉验收截图', async ({ page }, testInfo) => {
     contentType: 'image/png',
   })
 })
+
+test('软键盘压缩可用高度后，专家团页签分段栏不被压扁且列表可滚动不裁切', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    let customHeight: number | null = null
+    const proto = VisualViewport.prototype
+    const nativeHeight = Object.getOwnPropertyDescriptor(proto, 'height')?.get
+    Object.defineProperty(proto, 'height', {
+      configurable: true,
+      get() {
+        return customHeight ?? (nativeHeight ? nativeHeight.call(this) : window.innerHeight)
+      },
+    })
+    Object.assign(window, {
+      __setSoftKeyboard: (visibleHeight: number) => {
+        customHeight = visibleHeight
+        window.visualViewport?.dispatchEvent(new Event('resize'))
+        document.documentElement.style.setProperty('--dsha-mobile-visible-vh', `${visibleHeight}px`)
+      },
+    })
+  })
+  await page.goto('/?teams&menu&shell=mobile')
+  const trigger = page.getByRole('button', { name: '专家', exact: true })
+  await trigger.click()
+  await page.getByRole('tab', { name: '专家团', exact: true }).click()
+  const beforeTablist = await page.getByRole('dialog').getByRole('tablist').boundingBox()
+  expect(beforeTablist).not.toBeNull()
+
+  await page.evaluate(() => {
+    (window as unknown as { __setSoftKeyboard(h: number): void }).__setSoftKeyboard(320)
+  })
+  await page.waitForTimeout(60)
+  await page.getByLabel('搜索专家团').fill('。')
+
+  const triggerBox = await trigger.boundingBox()
+  const menuBox = await page.getByRole('dialog').boundingBox()
+  const tablistBox = await page.getByRole('dialog').getByRole('tablist').boundingBox()
+  const flexShrink = await page.getByRole('dialog').getByRole('tablist').evaluate((el) => getComputedStyle(el).flexShrink)
+  expect(triggerBox).not.toBeNull()
+  expect(menuBox).not.toBeNull()
+  expect(tablistBox).not.toBeNull()
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(triggerBox!.y)
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(320)
+  expect(flexShrink).toBe('0')
+  expect(tablistBox!.height).toBeGreaterThanOrEqual(beforeTablist!.height - 0.5)
+
+  const listMetrics = await page.locator('.agt-compact-list').evaluate((el) => {
+    const menu = el.closest('.aag-menu')!.getBoundingClientRect()
+    const list = el.getBoundingClientRect()
+    return {
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+      listBottom: list.bottom,
+      menuBottom: menu.bottom,
+    }
+  })
+  expect(listMetrics.clientHeight).toBeGreaterThan(40)
+  expect(listMetrics.scrollHeight).toBeGreaterThan(listMetrics.clientHeight)
+  expect(listMetrics.listBottom).toBeLessThanOrEqual(listMetrics.menuBottom + 1)
+})

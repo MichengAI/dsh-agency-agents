@@ -1957,6 +1957,8 @@ describe('@ 菜单分组标题本地化', () => {
       .toEqual({ placement: 'below', maxHeight: 594 })
     expect(resolveExpertMenuPosition({ top: 12, bottom: 40 } as DOMRect, 52))
       .toEqual({ placement: 'above', maxHeight: 0 })
+    expect(resolveExpertMenuPosition({ top: 700, bottom: 730 } as DOMRect, 430, 325))
+      .toEqual({ placement: 'above', maxHeight: 359 })
   })
 })
 

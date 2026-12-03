@@ -186,41 +186,50 @@ export function TeamsFixture() {
       } : unsupported, getPrompt: sharedSettings ? async () => ({ ok: true, value: { prompt: customExpert.prompt } }) : unsupported }} getActive={activeLocale} {...teamLocaleProps} t={translate} prepareTeamSelection={() => () => true} />
     </main></div></div>
   </>
-  if (params.has('menu'))
+  if (params.has('menu')) {
+    const mobileShell = params.get('shell') === 'mobile'
+    const composer = (
+      <div style={mobileShell
+        ? { padding: 12, background: '#fff', border: '1px solid #ddd', borderRadius: 12 }
+        : { position: 'fixed', bottom: 20, left: 20, right: 20 }}>
+        <textarea
+          aria-label="任务草稿"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <p aria-label="已选专家团">{selected}</p>
+        <AgentsButton
+          remote={{
+            ...remote,
+            getEnabled: async () => ({
+              ok: true,
+              value: {
+                enabled: snapshot.enabledExperts,
+                revision: snapshot.revision,
+              },
+            }),
+            setEnabled: unsupported,
+            getPrompt: unsupported,
+          }}
+          getActive={activeLocale} {...teamLocaleProps}
+          t={translate}
+          prepareTeamSelection={() => (team, example) => {
+            setSelected(team.name)
+            if (example) setDraft(example)
+            return true
+          }}
+        />
+      </div>
+    )
     return (
       <>
-        <style>{CSS}</style>
-        <div style={{ position: 'fixed', bottom: 20, left: 20, right: 20 }}>
-          <textarea
-            aria-label="任务草稿"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <p aria-label="已选专家团">{selected}</p>
-          <AgentsButton
-            remote={{
-              ...remote,
-              getEnabled: async () => ({
-                ok: true,
-                value: {
-                  enabled: snapshot.enabledExperts,
-                  revision: snapshot.revision,
-                },
-              }),
-              setEnabled: unsupported,
-              getPrompt: unsupported,
-            }}
-            getActive={activeLocale} {...teamLocaleProps}
-            t={translate}
-            prepareTeamSelection={() => (team, example) => {
-              setSelected(team.name)
-              if (example) setDraft(example)
-              return true
-            }}
-          />
-        </div>
+        <style>{CSS + (mobileShell
+          ? `html,body,#root{height:100%;margin:0;overflow:hidden}.fixture-frame{box-sizing:border-box;height:var(--dsha-mobile-visible-vh,100%);display:flex;flex-direction:column;justify-content:flex-end;padding:12px 16px}`
+          : '')}</style>
+        {mobileShell ? <div className="fixture-frame" data-mobile-nav="frame">{composer}</div> : composer}
       </>
     )
+  }
   return (
     <>
       <style>

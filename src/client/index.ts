@@ -777,11 +777,12 @@ export interface ExpertMenuPosition {
 export function resolveExpertMenuPosition(
   trigger: Pick<DOMRect, 'top' | 'bottom'>,
   viewportHeight: number,
+  viewportTop = 0,
 ): ExpertMenuPosition {
   const gap = 4
   const viewportInset = 12
-  const above = Math.max(0, Math.floor(trigger.top - gap - viewportInset))
-  const below = Math.max(0, Math.floor(viewportHeight - trigger.bottom - gap - viewportInset))
+  const above = Math.max(0, Math.floor(trigger.top - gap - (viewportTop + viewportInset)))
+  const below = Math.max(0, Math.floor(viewportTop + viewportHeight - trigger.bottom - gap - viewportInset))
   return above >= below
     ? { placement: 'above', maxHeight: above }
     : { placement: 'below', maxHeight: below }
@@ -964,21 +965,51 @@ export interface ExpertMenuLayoutCoords {
   }
 }
 
+function readLayoutViewport(): { readonly width: number; readonly height: number } {
+  const docEl = typeof document !== 'undefined' ? document.documentElement : null
+  const winWidth = typeof window !== 'undefined' ? window.innerWidth : 1200
+  const winHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+  return {
+    width: docEl !== null && docEl.clientWidth > 0 ? docEl.clientWidth : winWidth,
+    height: docEl !== null && docEl.clientHeight > 0 ? docEl.clientHeight : winHeight,
+  }
+}
+
+function readVisibleViewport(layout: { readonly width: number; readonly height: number }): {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+} {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  const scrollX = typeof window !== 'undefined' ? (window.scrollX ?? 0) : 0
+  const scrollY = typeof window !== 'undefined' ? (window.scrollY ?? 0) : 0
+  return {
+    // WebKit 在键盘自动滚屏时同时推进 window.scrollY 与 visualViewport.offsetTop；
+    // 此时 getBoundingClientRect() 已在可视屏原点，仅扣除二者之差（如缩放平移）避免双倍扣减。
+    left: Math.max(0, (vv?.offsetLeft ?? 0) - scrollX),
+    top: Math.max(0, (vv?.offsetTop ?? 0) - scrollY),
+    width: vv?.width ?? layout.width,
+    height: vv?.height ?? layout.height,
+  }
+}
+
 export function computeExpertMenuCoords(root: HTMLElement): ExpertMenuLayoutCoords {
   const rect = root.getBoundingClientRect()
-  const viewportHeight = typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 800
-  const viewportWidth = typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1200
-  const next = resolveExpertMenuPosition(rect, viewportHeight)
-  const width = Math.min(340, viewportWidth - 24)
-  const left = Math.max(12, Math.min(rect.left, viewportWidth - 12 - width))
+  const layout = readLayoutViewport()
+  const visible = readVisibleViewport(layout)
+  const next = resolveExpertMenuPosition(rect, visible.height, visible.top)
+  const width = Math.min(340, Math.max(0, visible.width - 24))
+  const left = Math.max(visible.left + 12, Math.min(rect.left, visible.left + visible.width - 12 - width))
   const maxHeight = Math.min(360, next.maxHeight)
   return {
-    menuLeft: Math.max(12 - rect.left, Math.min(0, viewportWidth - 12 - width - rect.left)),
+    menuLeft: Math.max(visible.left + 12 - rect.left, Math.min(0, visible.left + visible.width - 12 - width - rect.left)),
     position: next,
     coords: {
       placement: next.placement,
       left,
-      bottom: Math.max(0, Math.floor(viewportHeight - rect.top + 4)),
+      // position: fixed 的 bottom 始终相对布局视口底边，不能用会随软键盘缩小的 visualViewport.height。
+      bottom: Math.max(0, Math.floor(layout.height - rect.top + 4)),
       top: Math.max(0, Math.floor(rect.bottom + 4)),
       maxHeight,
     },
@@ -994,6 +1025,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
   const [busy, setBusy] = React.useState(false)
   const working = React.useRef(false)
   const epoch = React.useRef(0)
+  const calibrationCountRef = React.useRef(0)
   const triggerRef = React.useRef<HTMLSpanElement | null>(null)
   const menuRef = React.useRef<HTMLDivElement | null>(null)
   const menuId = React.useId()
@@ -1036,9 +1068,11 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
 
   React.useLayoutEffect(() => {
     if (!open) return
+    let frame = 0
     const updatePosition = (): void => {
       const root = rootRef.current
       if (root === null) return
+      calibrationCountRef.current = 0
       const computed = computeExpertMenuCoords(root)
       setMenuLeft(computed.menuLeft)
       setMenuPosition((current) => current?.placement === computed.position.placement && current.maxHeight === computed.position.maxHeight ? current : computed.position)
@@ -1052,22 +1086,70 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
           : computed.coords
       ))
     }
+    const scheduleUpdate = (): void => {
+      updatePosition()
+      if (typeof requestAnimationFrame !== 'function') return
+      if (frame !== 0) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        updatePosition()
+      })
+    }
     updatePosition()
-    window.addEventListener('resize', updatePosition)
+    window.addEventListener('resize', scheduleUpdate)
     window.addEventListener('scroll', updatePosition, true)
     const visualViewport = window.visualViewport
-    visualViewport?.addEventListener('resize', updatePosition)
-    visualViewport?.addEventListener('scroll', updatePosition)
+    visualViewport?.addEventListener('resize', scheduleUpdate)
+    visualViewport?.addEventListener('scroll', scheduleUpdate)
+    // dsh-web-mobile 会延迟两帧更新外壳高度从而抬升输入栏，但按钮自身尺寸不变，需同时监听祖先壳节点。
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updatePosition)
-    if (rootRef.current !== null) observer?.observe(rootRef.current)
+    for (let node: HTMLElement | null = rootRef.current; node !== null; node = node.parentElement) {
+      observer?.observe(node)
+    }
     return () => {
-      window.removeEventListener('resize', updatePosition)
+      if (frame !== 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      window.removeEventListener('resize', scheduleUpdate)
       window.removeEventListener('scroll', updatePosition, true)
-      visualViewport?.removeEventListener('resize', updatePosition)
-      visualViewport?.removeEventListener('scroll', updatePosition)
+      visualViewport?.removeEventListener('resize', scheduleUpdate)
+      visualViewport?.removeEventListener('scroll', scheduleUpdate)
       observer?.disconnect()
     }
   }, [open])
+
+  // 若宿主浏览器对 position: fixed 的包含块与布局视口存在偏差（如 iOS 未锁滚动的软键盘偏移），
+  // 在绘制前实测菜单与触发按钮的真实间隙并同步校准，避免掉入软键盘背后。
+  React.useLayoutEffect(() => {
+    if (!open || menuCoords === undefined || calibrationCountRef.current >= 2) return
+    const root = rootRef.current
+    const menuEl = menuRef.current
+    if (root === null || menuEl === null || menuEl.style.position !== 'fixed') return
+    const menuRect = menuEl.getBoundingClientRect()
+    if (menuRect.height <= 0) return
+    const rootRect = root.getBoundingClientRect()
+    if (menuCoords.placement === 'above') {
+      const drift = Math.round(menuRect.bottom - (rootRect.top - 4))
+      if (Math.abs(drift) > 1) {
+        const nextBottom = Math.max(0, (menuCoords.bottom ?? 0) + drift)
+        if (nextBottom !== menuCoords.bottom) {
+          calibrationCountRef.current += 1
+          setMenuCoords((current) => current === undefined || current.placement !== 'above'
+            ? current
+            : { ...current, bottom: nextBottom })
+        }
+      }
+    } else {
+      const drift = Math.round(menuRect.top - (rootRect.bottom + 4))
+      if (Math.abs(drift) > 1) {
+        const nextTop = Math.max(0, (menuCoords.top ?? 0) - drift)
+        if (nextTop !== menuCoords.top) {
+          calibrationCountRef.current += 1
+          setMenuCoords((current) => current === undefined || current.placement !== 'below'
+            ? current
+            : { ...current, top: nextTop })
+        }
+      }
+    }
+  }, [open, menuCoords])
 
   React.useEffect(() => {
     if (!open) return
@@ -1156,15 +1238,19 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
   })
   const results = searching ? matches.slice(0, 8) : groupByDivision(matches, props.getActive()).flatMap(group => group.experts)
   const canPortal = typeof document !== 'undefined' && Boolean(document.body) && typeof createPortal === 'function'
+  const fallbackCoords = canPortal && open && menuCoords === undefined && rootRef.current !== null
+    ? computeExpertMenuCoords(rootRef.current).coords
+    : undefined
+  const activeCoords = menuCoords ?? fallbackCoords
   const menuStyle: React.CSSProperties = canPortal
     ? {
         position: 'fixed',
         zIndex: 10000,
-        left: `${menuCoords?.left ?? (rootRef.current ? Math.max(12, Math.min(rootRef.current.getBoundingClientRect().left, (window.visualViewport?.width ?? window.innerWidth) - 12 - Math.min(340, (window.visualViewport?.width ?? window.innerWidth) - 24))) : 12)}px`,
-        ...(menuCoords?.placement === 'below'
-          ? { top: `${menuCoords.top ?? (rootRef.current ? rootRef.current.getBoundingClientRect().bottom + 4 : 0)}px`, bottom: 'auto' }
-          : { bottom: `${menuCoords?.bottom ?? (rootRef.current ? Math.max(0, (window.visualViewport?.height ?? window.innerHeight) - rootRef.current.getBoundingClientRect().top + 4) : 0)}px`, top: 'auto' }),
-        maxHeight: `${menuCoords?.maxHeight ?? 360}px`,
+        left: `${activeCoords?.left ?? 12}px`,
+        ...(activeCoords?.placement === 'below'
+          ? { top: `${activeCoords.top}px`, bottom: 'auto' }
+          : { bottom: `${activeCoords?.bottom ?? 0}px`, top: 'auto' }),
+        maxHeight: `${activeCoords?.maxHeight ?? 360}px`,
       }
     : {
         maxHeight: `${Math.min(360, menuPosition?.maxHeight ?? 360)}px`,
@@ -1174,7 +1260,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
     ? React.createElement('div', {
       ref: menuRef,
       className: 'aag-menu aag-discovery', id: menuId, role: 'dialog', 'aria-modal': 'true', 'aria-label': props.t('settings.nav'),
-      'data-placement': menuCoords?.placement ?? menuPosition?.placement,
+      'data-placement': activeCoords?.placement ?? menuPosition?.placement,
       style: menuStyle,
       onKeyDown: (event: React.KeyboardEvent) => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true) }
@@ -1183,7 +1269,7 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       insertError === null ? null : React.createElement('div', { className: 'aag-error', role: 'alert' }, insertError,
         React.createElement('button', { type: 'button', disabled: busy, onClick: () => load() }, props.t('btn.refresh'))),
       'getTeams' in props.remote ? React.createElement(SegmentedControl, {
-        id: 'aag-composer-mode', label: teamText(teamLocale, '专家'), value: mode,
+        id: 'aag-composer-mode', className: 'aag-discovery-mode', label: teamText(teamLocale, '专家'), value: mode,
         options: [
           { value: 'experts' as const, label: teamText(teamLocale, '专家') },
           { value: 'teams' as const, label: teamText(teamLocale, '专家团') },

@@ -43,9 +43,8 @@ export function DiscoveryFixture() {
   const [labels, setLabels] = React.useState<string[]>([])
   const [draft, setDraft] = React.useState(params.has('blank') ? '' : '保留已有需求')
   const draftRef = React.useRef<HTMLTextAreaElement | null>(null)
-  return <>
-    <style>{`:root{--dsw-alias-label-primary:#202124;--dsw-alias-label-secondary:#555;--dsw-alias-label-tertiary:#666;--dsw-specific-menu:#fff;--dsw-alias-bg-layer-2:#fff;--dsw-alias-border-l2:#ddd;--dsw-alias-border-inverted:#ddd;--dsw-alias-interactive-bg-hover:#f2f3f5;--dsw-shadow-lv3:0 8px 32px #0002}body{margin:0;font:14px system-ui;background:#f5f5f5}.fixture-composer{position:fixed;bottom:20px;left:16px;right:16px;padding:12px;background:white;border:1px solid #ddd;border-radius:12px}.fixture-composer textarea{box-sizing:border-box;width:100%;height:70px} .fixture-chips{padding:8px 0}` + CSS}</style>
-    <div className="fixture-composer" data-composer-card>
+  const mobileShell = params.has('shell') && params.get('shell') === 'mobile'
+  const composer = <div className="fixture-composer" data-composer-card>
       <div className="fixture-chips" aria-label="已选专家">{labels.join('、')}</div>
       <textarea ref={draftRef} aria-label="任务草稿" value={draft} onChange={e => setDraft(e.target.value)} />
       <span>附件：需求.md</span>
@@ -76,5 +75,10 @@ export function DiscoveryFixture() {
           }, reference, expertTaskExample(expert, active))
         }} />
     </div>
+  return <>
+    <style>{`:root{--dsw-alias-label-primary:#202124;--dsw-alias-label-secondary:#555;--dsw-alias-label-tertiary:#666;--dsw-specific-menu:#fff;--dsw-alias-bg-layer-2:#fff;--dsw-alias-border-l2:#ddd;--dsw-alias-border-inverted:#ddd;--dsw-alias-interactive-bg-hover:#f2f3f5;--dsw-shadow-lv3:0 8px 32px #0002}body{margin:0;font:14px system-ui;background:#f5f5f5}` + (mobileShell
+      ? `html,body,#root{height:100%;overflow:hidden}.fixture-frame{box-sizing:border-box;height:var(--dsha-mobile-visible-vh,100%);display:flex;flex-direction:column;justify-content:flex-end;padding:12px 16px}.fixture-composer{padding:12px;background:white;border:1px solid #ddd;border-radius:12px}`
+      : `.fixture-composer{position:fixed;bottom:20px;left:16px;right:16px;padding:12px;background:white;border:1px solid #ddd;border-radius:12px}`) + `.fixture-composer textarea{box-sizing:border-box;width:100%;height:70px}.fixture-chips{padding:8px 0}` + CSS}</style>
+    {mobileShell ? <div className="fixture-frame" data-mobile-nav="frame">{composer}</div> : composer}
   </>
 }

@@ -72,6 +72,77 @@ test('computeExpertMenuCoords 准确计算弹出菜单视口位置并自适应�
   }
 })
 
+test('computeExpertMenuCoords 在软键盘压缩 visualViewport 时仍用布局视口计算 fixed bottom 并按可见带限高', async () => {
+  const { computeExpertMenuCoords } = await import('./index.js')
+  const originalWindow = (globalThis as any).window
+  const originalDocument = (globalThis as any).document
+  try {
+    (globalThis as any).document = {
+      documentElement: { clientHeight: 844, clientWidth: 390 },
+    }
+    ;(globalThis as any).window = {
+      innerHeight: 844,
+      innerWidth: 390,
+      scrollX: 0,
+      scrollY: 0,
+      visualViewport: { width: 390, height: 430, offsetTop: 0, offsetLeft: 0 },
+    }
+    const liftedTrigger = {
+      getBoundingClientRect: () => ({
+        top: 380,
+        bottom: 410,
+        left: 100,
+        right: 134,
+        width: 34,
+        height: 30,
+      }),
+    } as unknown as HTMLElement
+    const lifted = computeExpertMenuCoords(liftedTrigger)
+    expect(lifted.coords.placement).toBe('above')
+    // position: fixed 的 bottom 必须相对布局视口底边 844，不能减 430（否则掉到键盘背后）。
+    expect(lifted.coords.bottom).toBe(844 - 380 + 4)
+    expect(lifted.coords.maxHeight).toBe(360)
+
+    const tightTrigger = {
+      getBoundingClientRect: () => ({
+        top: 240,
+        bottom: 270,
+        left: 100,
+        right: 134,
+        width: 34,
+        height: 30,
+      }),
+    } as unknown as HTMLElement
+    const tight = computeExpertMenuCoords(tightTrigger)
+    expect(tight.coords.placement).toBe('above')
+    expect(tight.coords.bottom).toBe(844 - 240 + 4)
+    expect(tight.coords.maxHeight).toBe(240 - 4 - 12)
+
+    const topTrigger = {
+      getBoundingClientRect: () => ({
+        top: 40,
+        bottom: 70,
+        left: 100,
+        right: 134,
+        width: 34,
+        height: 30,
+      }),
+    } as unknown as HTMLElement
+    const below = computeExpertMenuCoords(topTrigger)
+    expect(below.coords.placement).toBe('below')
+    expect(below.coords.top).toBe(70 + 4)
+    expect(below.coords.maxHeight).toBe(430 - 70 - 4 - 12)
+
+    ;(globalThis as any).window.visualViewport.height = 300
+    const belowTight = computeExpertMenuCoords(topTrigger)
+    expect(belowTight.coords.placement).toBe('below')
+    expect(belowTight.coords.maxHeight).toBe(300 - 70 - 4 - 12)
+  } finally {
+    (globalThis as any).window = originalWindow
+    ;(globalThis as any).document = originalDocument
+  }
+})
+
 test('输入框使用宿主原生 Input 原语，不污染 allowClear 属性到 DOM，不手写清除按钮', () => {
   const html = renderToStaticMarkup(React.createElement(Input, {
     value: 'review',
