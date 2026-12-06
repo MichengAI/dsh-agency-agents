@@ -1,5 +1,8 @@
 import type { UserConfig } from 'tsdown'
 import ts from 'typescript'
+import { readFileSync } from 'node:fs'
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 const decoratorSyntax = /^\s*@[A-Za-z_$][\w$]*/m
 
@@ -48,6 +51,7 @@ const node: UserConfig = {
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',
+  define: { __AGENCY_BUILD_VERSION__: JSON.stringify(version) },
   plugins: [standardDecoratorPlugin()],
   dts: true,
   fixedExtension: false,

@@ -10,6 +10,8 @@ declare const ZH_NAME: Readonly<Record<string, string>>;
 type LocaleId = 'zh' | 'en';
 //#endregion
 //#region src/index.d.ts
+/** Package version captured by the build; independent of runtime manifest edits. */
+declare const AGENCY_BUILD_VERSION: string;
 declare const name = "agency-agents";
 declare const inject: string[];
 declare const DEFAULT_DIVISIONS: string[];
@@ -41,7 +43,7 @@ interface SummonExpertItemResult {
 /** 校验批量召唤入参：非空、数量上限、专家名非空、任务非空且不超过码点上限。 */
 declare function validateSummonSpecs(specs: unknown, locale: LocaleId, maxChars?: number): SummonExpertSpec[];
 /** 受限并发地映射异步任务，结果顺序与输入一致。 */
-declare function mapPool<T, R>(items: readonly T[], concurrency: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]>;
+declare function mapPool<T, R>(items: readonly T[], concurrency: number, mapper: (item: T, index: number) => Promise<R>, signal?: AbortSignal): Promise<R[]>;
 /** 把单次专家运行结果收成批量条目；失败时保留原始查询作为专家名。 */
 declare function toSummonItemResult(query: unknown, result: {
   expert: string;
@@ -120,4 +122,4 @@ declare function resolveExpert<T extends {
 }>(experts: readonly T[], query: unknown, locale?: LocaleId): T;
 declare function apply(ctx: Context, config: Config): void;
 //#endregion
-export { validateSummonSpecs as A, resolveCatalogRoot as C, toSummonItemResult as D, stripBom as E, truncate as O, readLocalizedExpertPrompt as S, sanitize as T, mapPool as _, SUMMON_EXPERTS_CONCURRENCY as a, parseFrontmatter as b, SUMMON_TASK_MAX_LIMIT as c, SummonExpertSpec as d, apply as f, loadCatalog as g, liveSchemaField as h, DEFAULT_DIVISIONS as i, ZH_NAME as j, unquote as k, SUMMON_TASK_MIN_LIMIT as l, inject as m, AgencyPersonaSource as n, SUMMON_EXPERTS_MAX as o, createAgencyPersonaSource as p, Config as r, SUMMON_TASK_MAX_CHARS as s, AGENCY_PERSONA_SERVICE as t, SummonExpertItemResult as u, name as v, resolveExpert as w, readExpertPrompt as x, normalizeSummonTaskMaxChars as y };
+export { unquote as A, readLocalizedExpertPrompt as C, stripBom as D, sanitize as E, ZH_NAME as M, toSummonItemResult as O, readExpertPrompt as S, resolveExpert as T, loadCatalog as _, DEFAULT_DIVISIONS as a, normalizeSummonTaskMaxChars as b, SUMMON_TASK_MAX_CHARS as c, SummonExpertItemResult as d, SummonExpertSpec as f, liveSchemaField as g, inject as h, Config as i, validateSummonSpecs as j, truncate as k, SUMMON_TASK_MAX_LIMIT as l, createAgencyPersonaSource as m, AGENCY_PERSONA_SERVICE as n, SUMMON_EXPERTS_CONCURRENCY as o, apply as p, AgencyPersonaSource as r, SUMMON_EXPERTS_MAX as s, AGENCY_BUILD_VERSION as t, SUMMON_TASK_MIN_LIMIT as u, mapPool as v, resolveCatalogRoot as w, parseFrontmatter as x, name as y };

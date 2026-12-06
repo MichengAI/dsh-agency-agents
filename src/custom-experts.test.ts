@@ -346,7 +346,7 @@ describe("真实 Host 与 Remote 集成", () => {
     });
     expect(getSubagentConfig(starts[0].childId as string)).toMatchObject({
       persona: input.prompt,
-      toolFilter: { deny: ["summon_expert", "summon_experts", "list_experts", "list_expert_teams", "get_expert_team", "summon_expert_team"] },
+      toolFilter: { deny: ["summon_expert", "summon_experts", "list_experts", "list_expert_teams", "get_expert_team", "summon_expert_team", "expert_job"] },
     });
     const disabled = await remote.setEnabled([], saved.revision);
     await expect(

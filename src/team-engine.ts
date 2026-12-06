@@ -17,6 +17,7 @@ export const EXPERT_TOOL_DENY = [
     'list_expert_teams',
     'get_expert_team',
     'summon_expert_team',
+    'expert_job',
 ] as const;
 
 export const AGENCY_TEAMMATE_NAME_PATTERN = /^agency-[a-z0-9-]+-[0-9a-f]{10}$/u;
