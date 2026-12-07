@@ -49,7 +49,7 @@ import { installNativeTeamNames } from './native-team-names.js'
 import { AgentsNavIcon, installSettingsNavIcon } from './settings-nav-icon.js'
 import type { AgencyCatalogRemote, AgencyCreationRemote } from './remote.js'
 import type { StoredProposal } from '../creation-tools.js'
-import { normalizeAgencyLocale, type AgencyLocale } from '../agency-locale.js'
+import { normalizeAgencyLocale, personaLocale, type AgencyLocale } from '../agency-locale.js'
 import { isPositiveDraftLabel, parseDraftAction, parseDraftMarker, type DraftKind } from '../creation-locale.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -2134,7 +2134,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     const localeService = ctx.locale as unknown as { getSnapshot?: () => { active?: unknown }; snapshot?: { active?: unknown } }
     return localeService?.getSnapshot?.()?.active ?? localeService?.snapshot?.active
   }
-  const getActive = (): 'zh' | 'en' => getRawLocaleActive() === 'en' ? 'en' : 'zh'
+  const getActive = (): 'zh' | 'en' => personaLocale(normalizeAgencyLocale(getRawLocaleActive()))
   const getTeamLocale = (): TeamLocale => normalizeAgencyLocale(getRawLocaleActive())
   const teamLocaleProps = { getTeamLocale, subscribeTeamLocale: (listener: () => void) => ctx.locale.subscribe(listener) }
   installSettingsNavIcon(ctx)
@@ -2316,6 +2316,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
           remote,
           getActive,
           ...teamLocaleProps,
+          getLocale: () => getRawLocaleActive(),
           onEnabledChange: updateEnabledForMentions,
           prepareTeamSelection: bindExpertInsertion().prepareTeamSelection,
         }),

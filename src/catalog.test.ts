@@ -49,7 +49,7 @@ describe('内置专家名册', () => {
   it('331 位专家均有纯英文名称、简介和 persona', async () => {
     const invalidNames = ROSTER.filter((expert) => HAN_PATTERN.test(expert.nameEn)).map((expert) => expert.slug)
     const invalidDescriptions = ROSTER
-      .filter((expert) => HAN_PATTERN.test(expert.descriptionEn || expert.description))
+      .filter((expert) => expert.descriptionEn.trim() === '' || HAN_PATTERN.test(expert.descriptionEn))
       .map((expert) => expert.slug)
     const invalidPersonas: string[] = []
     for (const expert of ROSTER) {
@@ -61,9 +61,12 @@ describe('内置专家名册', () => {
     expect(invalidPersonas).toEqual([])
   })
 
-  it('331 位专家均有中文显示名和中文主导 persona', async () => {
+  it('331 位专家均有中文显示名、中文简介和中文主导 persona', async () => {
     const invalidNames = ROSTER
       .filter((expert) => !HAN_PATTERN.test(ZH_NAME[expert.slug] ?? ''))
+      .map((expert) => expert.slug)
+    const invalidDescriptions = ROSTER
+      .filter((expert) => !HAN_PATTERN.test(expert.description))
       .map((expert) => expert.slug)
     const invalidPersonas: string[] = []
     for (const expert of ROSTER) {
@@ -71,6 +74,7 @@ describe('内置专家名册', () => {
       if (!isChineseDominant(body)) invalidPersonas.push(expert.slug)
     }
     expect(invalidNames).toEqual([])
+    expect(invalidDescriptions).toEqual([])
     expect(invalidPersonas).toEqual([])
   })
 })
