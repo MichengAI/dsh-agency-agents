@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.4] - 2026-12-07
+
+- **Verified Compatibility with DeepSeek Harness `0.2.3-alpha.4`**:
+  - **Full Host Compatibility**: Verified expert summoning, custom experts, expert teams, composer quick picker, and settings management on DeepSeek Harness `0.2.3-alpha.4` while preserving full backward compatibility down to `0.2.2-rc.2`;
+  - **Support Matrix & Documentation**: Updated the host compatibility matrix, development dependencies, and multi-language README compatibility notes to cover `0.2.3-alpha.4`.
+
 ## [1.4.3] - 2026-12-03
 
 - **Fixed Expert Popover Misalignment and List Scrolling Under Mobile Soft Keyboards** ([#48](https://github.com/MichengAI/dsh-agency-agents/issues/48)):
