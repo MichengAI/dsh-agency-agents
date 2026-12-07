@@ -17,6 +17,7 @@ import { agencySettingsFromLegacyDocument, loadHostModule, readAgencySettings, r
 import { clearSubagentRegistryForTest, getSubagentConfig, isManagedSubagentId, initSubagentRegistry, flushSubagentRegistrySync } from './subagent-registry.js'
 
 const PACKAGE_MANIFEST = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+  version: string
   packageManager?: string
   engines?: { node?: string }
   peerDependencies?: Record<string, string>
@@ -546,6 +547,7 @@ describe('summon_expert', () => {
   let dir: string
 
   beforeEach(async () => {
+    clearSubagentRegistryForTest()
     dir = await mkdtemp(join(tmpdir(), 'aag-'))
     await mkdir(join(dir, 'engineering'), { recursive: true })
     await mkdir(join(dir, 'integrations', 'mcp-memory'), { recursive: true })
@@ -553,7 +555,471 @@ describe('summon_expert', () => {
   })
 
   afterEach(async () => {
+    clearSubagentRegistryForTest()
     await rm(dir, { recursive: true, force: true })
+  })
+
+  function cancellationTool(start: (...args: any[]) => Promise<any>, toolName = 'summon_expert', activation = false) {
+    const registered: any[] = []
+    const ctx = {
+      tools: { register: (tool: unknown) => registered.push(tool) },
+      subagents: { getProvider: () => ({ capabilities: { persona: true, toolFilter: true, depthLimit: true } }), ...(activation ? { startActivation: start } : { start }) },
+      systemPrompt: { section: () => undefined },
+      on: () => () => undefined,
+      settings: alphaSettings(['reviewer']),
+      reflect: { provide: () => undefined },
+    } as unknown as Context
+    applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
+    return registered.find(tool => tool.name === toolName)
+  }
+
+  function backgroundHost(team?: Record<string, unknown>, flat = false) {
+    const registered: any[] = []
+    const effects: Array<() => unknown> = []
+    const handlers = new Map<string, Array<(event: any, next?: () => Promise<unknown[]>) => unknown>>()
+    const activations: Array<{ spec: any; finish: (result: any) => void; disposed: number }> = []
+    let closing = false
+    const provider = { capabilities: { agentOptions: true, depthLimit: true } }
+    const ctx = {
+      tools: { register: (tool: unknown) => registered.push(tool) },
+      subagents: {
+        getProvider: () => provider,
+        ...(flat ? { namesOf: () => ({ self: 'lead' }) } : {}),
+        startActivation: async (spec: any) => {
+          let finish!: (value: any) => void
+          const result = new Promise(resolve => { finish = resolve })
+          const activation = { spec, finish, disposed: 0 }
+          activations.push(activation)
+          if (closing) finish({ output: [], stopReason: 'completed' })
+          return { childId: spec.childId, result, dispose: async () => {
+            activation.disposed += 1
+            finish({ output: [], stopReason: 'cancelled' })
+          } }
+        },
+      },
+      systemPrompt: { section: () => undefined },
+      settings: { ...alphaSettings(['reviewer']), get: (ns: string) => ns === 'agency-agents' ? { enabled: team ? (team.members as Array<{ expertSlug: string }>).map(member => member.expertSlug) : ['reviewer'], ...(team ? { customTeams: [team], enabledTeams: [team.id] } : {}) } : undefined },
+      reflect: { provide: () => undefined },
+      get: (name: string) => name === 'profileContext' ? { home: dir } : name === 'subagentModelSelection' ? { allowedRoutes: () => [{ provider: 'deepseek', model: 'deepseek-chat' }] } : name === 'llm' ? { resolveCallConfig: async (value: unknown) => value } : undefined,
+      effect: (factory: () => (() => unknown)) => { const dispose = factory(); if (typeof dispose === 'function') effects.push(dispose) },
+      on: (name: string, handler: (event: any) => unknown) => {
+        handlers.set(name, [...(handlers.get(name) ?? []), handler])
+        return () => undefined
+      },
+    } as unknown as Context
+    applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
+    return {
+      activations,
+      tool: (name: string) => registered.find(tool => tool.name === name),
+      emit: async (name: string, event: unknown) => {
+        for (const handler of handlers.get(name) ?? []) await handler(event)
+      },
+      activity: async (sessionId: string, rest: unknown[] = []): Promise<unknown[]> => {
+        let next = async () => rest
+        for (const handler of [...(handlers.get('workspace/session-activity') ?? [])].reverse()) {
+          const downstream = next
+          next = async () => await handler({ sessionId }, downstream) as unknown[]
+        }
+        return next()
+      },
+      cleanup: async () => {
+        closing = true
+        for (const activation of activations) activation.finish({ output: [], stopReason: 'completed' })
+        for (const dispose of effects.reverse()) await dispose()
+      },
+    }
+  }
+
+  it('rc1 background: admission returns before completion and survives a settled PTC call', async () => {
+    const host = backgroundHost()
+    const controller = new AbortController()
+    const exec = { agent: { id: 'owner-A' }, signal: controller.signal }
+    let receipt: any
+    const accepted = host.tool('summon_expert').execute({ expert: 'reviewer', task: 'review', background: true, key: 'one' }, exec).then((value: any) => { receipt = value; return value })
+    try {
+      await vi.waitFor(() => expect(receipt?.job?.jobId).toEqual(expect.any(String)), { timeout: 150 })
+      await vi.waitFor(() => expect(host.activations).toHaveLength(1))
+      expect(host.activations[0]!.spec).toMatchObject({ delivery: 'parent', request: { parent: exec.agent } })
+      controller.abort(new Error('run_code settled'))
+      expect(host.activations[0]!.spec.signal.aborted).toBe(false)
+      const duplicate = await host.tool('summon_expert').execute({ expert: 'reviewer', task: 'review', background: true, key: 'one' }, { agent: exec.agent, signal: new AbortController().signal })
+      expect(duplicate.job.jobId).toBe(receipt.job.jobId)
+      expect(host.activations).toHaveLength(1)
+      host.activations[0]!.finish({ output: [{ type: 'text', text: 'review finished' }], stopReason: 'completed' })
+      await vi.waitFor(async () => {
+        const value = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, { agent: exec.agent, signal: new AbortController().signal })
+        expect(value.job).toMatchObject({ status: 'completed', result: { expert: 'Reviewer', answer: 'review finished' } })
+        expect(value.runtime.agencyBuild).toBe(PACKAGE_MANIFEST.version)
+      })
+      await expect(host.tool('expert_job').execute({ jobId: receipt.job.jobId }, { agent: { id: 'owner-B' } })).rejects.toThrow(/not found/i)
+      expect(host.activations[0]!.disposed).toBe(1)
+    } finally {
+      await host.cleanup()
+      await accepted.catch(() => undefined)
+    }
+  })
+
+  it('rc1 background: cancellation preserves completed batch members and drains only admitted children', async () => {
+    const host = backgroundHost()
+    const exec = { agent: { id: 'owner-A' }, signal: new AbortController().signal }
+    let receipt: any
+    const accepted = host.tool('summon_experts').execute({ experts: Array.from({ length: 8 }, (_, i) => ({ expert: 'reviewer', task: 'review ' + i })), background: true }, exec).then((value: any) => { receipt = value; return value })
+    try {
+      await vi.waitFor(() => expect(receipt?.job?.jobId).toEqual(expect.any(String)), { timeout: 150 })
+      await vi.waitFor(() => expect(host.activations).toHaveLength(4))
+      const first = host.activations.find(a => a.spec.request.prompt[0].text === 'review 0')
+      expect(first).toBeDefined()
+      first!.finish({ output: [{ type: 'text', text: 'first finding' }], stopReason: 'completed' })
+      await vi.waitFor(async () => {
+        const value = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+        expect(value.job.result.results).toContainEqual({ inputIndex: 0, expert: 'Reviewer', ok: true, answer: 'first finding' })
+      })
+      const cancelled = await host.tool('expert_job').execute({ jobId: receipt.job.jobId, action: 'cancel' }, exec)
+      expect(cancelled.job.status).toBe('cancelled')
+      await vi.waitFor(() => expect(host.activations.every(activation => activation.disposed === 1)).toBe(true))
+      expect(host.activations.length).toBeLessThan(8)
+      const terminal = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+      expect(terminal.job.result.results).toContainEqual({ inputIndex: 0, expert: 'Reviewer', ok: true, answer: 'first finding' })
+    } finally {
+      await host.cleanup()
+      await accepted.catch(() => undefined)
+    }
+  })
+
+  it('rc1 background: partial results retain the original task index when identical experts finish out of order', async () => {
+    const host = backgroundHost()
+    const exec = { agent: { id: 'owner-A' }, signal: new AbortController().signal }
+    try {
+      const receipt = await host.tool('summon_experts').execute({ experts: [{ expert: 'reviewer', task: 'task A' }, { expert: 'reviewer', task: 'task B' }], background: true }, exec)
+      await vi.waitFor(() => expect(host.activations).toHaveLength(2))
+      const second = host.activations.find(a => a.spec.request.prompt[0].text === 'task B')
+      expect(second).toBeDefined()
+      second!.finish({ output: [{ type: 'text', text: 'B finished' }], stopReason: 'completed' })
+      await vi.waitFor(async () => {
+        const value = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+        expect(value.job.result.results).toEqual([{ inputIndex: 1, expert: 'Reviewer', ok: true, answer: 'B finished' }])
+      })
+      const cancelled = await host.tool('expert_job').execute({ jobId: receipt.job.jobId, action: 'cancel' }, exec)
+      expect(cancelled.job.result.results[0].inputIndex).toBe(1)
+    } finally { await host.cleanup() }
+  })
+
+  it('rc1 background: session stop cancels and drains only that owner', async () => {
+    const host = backgroundHost()
+    const exec = (id: string) => ({ agent: { id }, signal: new AbortController().signal })
+    try {
+      const a = await host.tool('summon_expert').execute({ expert: 'reviewer', task: 'A', background: true }, exec('owner-A'))
+      const b = await host.tool('summon_expert').execute({ expert: 'reviewer', task: 'B', background: true }, exec('owner-B'))
+      await vi.waitFor(() => expect(host.activations).toHaveLength(2))
+      await host.emit('workspace/session-stop', { sessionId: 'owner-A' })
+      expect((await host.tool('expert_job').execute({ jobId: a.job.jobId }, exec('owner-A'))).job.status).toBe('cancelled')
+      expect(host.activations.find(a => a.spec.request.prompt[0].text === 'A')!.disposed).toBe(1)
+      expect(host.activations.find(a => a.spec.request.prompt[0].text === 'B')!.disposed).toBe(0)
+      expect((await host.tool('expert_job').execute({ jobId: b.job.jobId }, exec('owner-B'))).job.status).toBe('running')
+    } finally { await host.cleanup() }
+  })
+
+  it('rc1 background: queued owners block archival and compose existing activity until cancellation drains', async () => {
+    const host = backgroundHost()
+    const exec = (owner: string) => ({ agent: { id: 'agent-' + owner, session: { id: owner } }, signal: new AbortController().signal })
+    const rest = [{ kind: 'job', items: [{ id: 'existing-job', label: 'Existing activity' }] }]
+    try {
+      expect(await host.activity('owner-A', rest)).toEqual(rest)
+      await host.tool('summon_experts').execute({ experts: Array.from({ length: 4 }, (_, i) => ({ expert: 'reviewer', task: 'A' + i })), background: true }, exec('owner-A'))
+      await vi.waitFor(() => expect(host.activations).toHaveLength(4))
+      const b = await host.tool('summon_expert').execute({ expert: 'reviewer', task: 'B queued', background: true }, exec('owner-B'))
+      await vi.waitFor(async () => expect((await host.tool('expert_job').execute({ jobId: b.job.jobId }, exec('owner-B'))).job.status).toBe('running'))
+      expect(host.activations).toHaveLength(4)
+      const activity = await host.activity('owner-B', rest)
+      expect(activity).toHaveLength(2)
+      expect(activity[0]).toMatchObject({ kind: 'job', items: [expect.objectContaining({ id: expect.any(String), label: expect.any(String) })] })
+      expect(activity[1]).toEqual(rest[0])
+      expect(await host.activity('unrelated', rest)).toEqual(rest)
+      await host.emit('workspace/session-stop', { sessionId: 'owner-B' })
+      expect(await host.activity('owner-B', rest)).toEqual(rest)
+      expect(host.activations).toHaveLength(4)
+      expect(host.activations.every(a => a.disposed === 0)).toBe(true)
+      expect(await host.activity('owner-A')).toHaveLength(1)
+    } finally { await host.cleanup() }
+  })
+
+  it('rc1 background team: receipt precedes completion and retains the frozen contract and partial results', async () => {
+    await writeFile(join(dir, 'engineering', 'developer.md'), '---\nname: Developer\ndescription: d\n---\nbody', 'utf8')
+    const team = { id: 'team-custom-00000000-0000-4000-8000-000000000001', builtin: false, name: 'Audit team', description: 'Audit the requested project', tags: ['audit'], goal: 'Frozen review goal', constraints: 'Read only', deliveryRequirements: 'Findings with evidence', examples: ['Review this project'], coordinatorMode: 'template', coordinatorTemplateId: 'technical', coordinatorTemplateVersion: 1, coordinatorPrompt: '', members: [{ expertSlug: 'reviewer', duty: 'Review correctness', instructions: 'Return evidence' }, { expertSlug: 'developer', duty: 'Review integration', instructions: 'Return evidence' }] }
+    const host = backgroundHost(team)
+    const caller = new AbortController()
+    const exec = { agent: { id: 'owner-A' }, signal: caller.signal }
+    let receipt: any
+    const accepted = host.tool('summon_expert_team').execute({ team: team.id, task: 'Review fixture', background: true, key: 'team-review' }, exec).then((v: any) => { receipt = v; return v })
+    try {
+      await vi.waitFor(() => expect(receipt?.job?.jobId).toEqual(expect.any(String)), { timeout: 300 })
+      caller.abort(new Error('run_code settled'))
+      await vi.waitFor(() => expect(host.activations).toHaveLength(2))
+      expect(host.activations.every(a => a.spec.delivery === 'parent' && !a.spec.signal.aborted)).toBe(true)
+      host.activations.find(a => a.spec.label === 'Reviewer')!.finish({ output: [{ type: 'text', text: 'first finding' }], stopReason: 'completed' })
+      const query = { agent: exec.agent, signal: new AbortController().signal }
+      await vi.waitFor(async () => {
+        const state = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, query)
+        expect(state.job.result.results).toEqual([expect.objectContaining({ slug: 'reviewer', ok: true, answer: 'first finding' })])
+      })
+      host.activations.find(a => a.spec.label === 'Developer')!.finish({ output: [{ type: 'text', text: 'provider failure detail' }], stopReason: 'error' })
+      await vi.waitFor(async () => {
+        const state = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, query)
+        expect(state.job.status).toBe('completed')
+        const report = JSON.parse(state.job.result.report)
+        expect(report.team.goal).toBe('Frozen review goal')
+        expect(report.coverage).toMatchObject({ status: 'partial', completed: 1, total: 2 })
+        expect(report.results[1]).toMatchObject({ slug: 'developer', ok: false })
+      })
+    } finally { await host.cleanup(); await accepted.catch(() => undefined) }
+  })
+
+  it.each(['', ' \t\n'])('review regression: blank saved-team partial is a failure and stays so after cancel (%j)', async answer => {
+    await writeFile(join(dir, 'engineering', 'developer.md'), '---\nname: Developer\ndescription: d\n---\nbody', 'utf8')
+    const team = { id: 'team-custom-00000000-0000-4000-8000-000000000003', builtin: false, name: 'Empty audit team', description: 'Audit the requested project', tags: ['audit'], goal: 'Review output', constraints: 'Read only', deliveryRequirements: 'Findings', examples: ['Review this project'], coordinatorMode: 'template', coordinatorTemplateId: 'technical', coordinatorTemplateVersion: 1, coordinatorPrompt: '', members: [{ expertSlug: 'reviewer', duty: 'Review correctness', instructions: 'Return evidence' }, { expertSlug: 'developer', duty: 'Review integration', instructions: 'Return evidence' }] }
+    const host = backgroundHost(team)
+    const exec = { agent: { id: 'blank-owner' }, signal: new AbortController().signal }
+    try {
+      const receipt = await host.tool('summon_expert_team').execute({ team: team.id, task: 'Review fixture', background: true }, exec)
+      await vi.waitFor(() => expect(host.activations).toHaveLength(2))
+      host.activations.find(item => item.spec.label === 'Reviewer')!.finish({ output: [{ type: 'text', text: answer }], stopReason: 'completed' })
+      let partial: any
+      await vi.waitFor(async () => {
+        const state = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+        expect(state.job.result.results).toHaveLength(1)
+        partial = state.job.result.results[0]
+        expect(partial).toMatchObject({ slug: 'reviewer', ok: false, answer: '', error: expect.stringMatching(/有效分析|no usable analysis/) })
+      })
+      const cancelled = await host.tool('expert_job').execute({ jobId: receipt.job.jobId, action: 'cancel' }, exec)
+      expect(cancelled.job).toMatchObject({ status: 'cancelled', result: { results: [partial] } })
+    } finally { await host.cleanup() }
+  })
+
+  it('rc1 review-regression: cancelled team partials retain input order after out-of-order completion', async () => {
+    await writeFile(join(dir, 'engineering', 'developer.md'), '---\nname: Developer\ndescription: d\n---\nbody', 'utf8')
+    await writeFile(join(dir, 'engineering', 'analyst.md'), '---\nname: Analyst\ndescription: d\n---\nbody', 'utf8')
+    const team = { id: 'team-custom-00000000-0000-4000-8000-000000000002', builtin: false, name: 'Ordered audit team', description: 'Audit the requested project', tags: ['audit'], goal: 'Review in member order', constraints: 'Read only', deliveryRequirements: 'Ordered findings', examples: ['Review this project'], coordinatorMode: 'template', coordinatorTemplateId: 'technical', coordinatorTemplateVersion: 1, coordinatorPrompt: '', members: [{ expertSlug: 'reviewer', duty: 'Review correctness', instructions: 'Return evidence' }, { expertSlug: 'developer', duty: 'Review integration', instructions: 'Return evidence' }, { expertSlug: 'analyst', duty: 'Review evidence', instructions: 'Return evidence' }] }
+    const host = backgroundHost(team)
+    const exec = { agent: { id: 'ordered-owner' }, signal: new AbortController().signal }
+    try {
+      const receipt = await host.tool('summon_expert_team').execute({ team: team.id, task: 'Review fixture', background: true }, exec)
+      await vi.waitFor(() => expect(host.activations).toHaveLength(3))
+      host.activations.find(a => a.spec.label === 'Developer')!.finish({ output: [{ type: 'text', text: 'second member finding' }], stopReason: 'completed' })
+      await vi.waitFor(async () => {
+        const state = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+        expect(state.job.result.results).toHaveLength(1)
+      })
+      host.activations.find(a => a.spec.label === 'Reviewer')!.finish({ output: [{ type: 'text', text: 'first member finding' }], stopReason: 'completed' })
+      await vi.waitFor(async () => {
+        const state = await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)
+        expect(state.job.result.results).toHaveLength(2)
+      })
+      const cancelled = await host.tool('expert_job').execute({ jobId: receipt.job.jobId, action: 'cancel' }, exec)
+      expect(cancelled.job.status).toBe('cancelled')
+      expect(cancelled.job.result.results.map((item: any) => item.inputIndex)).toEqual([0, 1])
+      expect(cancelled.job.result.results.map((item: any) => item.answer)).toEqual(['first member finding', 'second member finding'])
+    } finally { await host.cleanup() }
+  })
+
+  it('rc1 review-regression: an in-flight call crossing unload cannot lazily admit background work', async () => {
+    const host = backgroundHost()
+    const pending = host.tool('summon_expert').execute({ expert: 'reviewer', task: 'review', background: true }, { agent: { id: 'unloading-owner' }, signal: new AbortController().signal }).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
+    try {
+      await host.cleanup()
+      const outcome = await pending
+      expect(outcome).toHaveProperty('error')
+      expect(String((outcome as { error: unknown }).error)).toMatch(/shutting down|unloaded/i)
+      expect(host.activations).toHaveLength(0)
+    } finally { await host.cleanup(); await pending }
+  })
+
+  it('rc1 background: legacy start-only hosts reject background admission without starting a child', async () => {
+    const start = vi.fn(async () => ({ result: Promise.resolve({ output: [], stopReason: 'completed' }), dispose: async () => undefined }))
+    await expect(cancellationTool(start).execute({ expert: 'reviewer', task: 'review', background: true }, { agent: { id: 'owner-A' }, signal: new AbortController().signal })).rejects.toThrow(/startActivation/i)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { signalMode: 'absent', cleanupMode: 'reject' },
+    { signalMode: 'absent', cleanupMode: 'throw' },
+    { signalMode: 'active', cleanupMode: 'reject' },
+    { signalMode: 'active', cleanupMode: 'throw' },
+  ] as const)('rc1 R5: preserves original run error with $signalMode signal and $cleanupMode cleanup', async ({ signalMode, cleanupMode }) => {
+    const original = new Error('ORIGINAL_RUN_ERROR')
+    const cleanup = new Error('CLEANUP_FAILED')
+    let disposals = 0
+    const tool = cancellationTool(async () => ({
+      result: Promise.reject(original),
+      dispose: () => {
+        disposals += 1
+        if (cleanupMode === 'throw') throw cleanup
+        return Promise.reject(cleanup)
+      },
+    }))
+    const exec = { agent: {}, ...(signalMode === 'active' ? { signal: new AbortController().signal } : {}) }
+
+    await expect(tool.execute({ expert: 'reviewer', task: 'review' }, exec)).rejects.toBe(original)
+    expect(disposals).toBe(1)
+  })
+
+  it.each([
+    { signalMode: 'absent', cleanupMode: 'reject' },
+    { signalMode: 'absent', cleanupMode: 'throw' },
+    { signalMode: 'active', cleanupMode: 'reject' },
+    { signalMode: 'active', cleanupMode: 'throw' },
+  ] as const)('rc1 R5: exposes cleanup error after success with $signalMode signal and $cleanupMode cleanup', async ({ signalMode, cleanupMode }) => {
+    const cleanup = new Error('CLEANUP_FAILED')
+    let disposals = 0
+    const tool = cancellationTool(async () => ({
+      result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
+      dispose: () => {
+        disposals += 1
+        if (cleanupMode === 'throw') throw cleanup
+        return Promise.reject(cleanup)
+      },
+    }))
+    const exec = { agent: {}, ...(signalMode === 'active' ? { signal: new AbortController().signal } : {}) }
+
+    await expect(tool.execute({ expert: 'reviewer', task: 'review' }, exec)).rejects.toBe(cleanup)
+    expect(disposals).toBe(1)
+  })
+
+  it.each([
+    { launch: 'legacy', rejectCleanup: false },
+    { launch: 'legacy', rejectCleanup: true },
+    { launch: 'activation', rejectCleanup: false },
+    { launch: 'activation', rejectCleanup: true },
+  ] as const)('review regression: parent cancellation during successful cleanup with $launch and reject=$rejectCleanup', async ({ launch, rejectCleanup }) => {
+    const controller = new AbortController()
+    const reason = new Error('PARENT_CANCELLED_DURING_CLEANUP')
+    let enter!: () => void
+    let release!: () => void
+    const entered = new Promise<void>(resolve => { enter = resolve })
+    const released = new Promise<void>(resolve => { release = resolve })
+    const dispose = vi.fn(async () => {
+      enter()
+      await released
+      if (rejectCleanup) throw new Error('CLEANUP_FAILED')
+    })
+    const tool = cancellationTool(async () => ({ result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }), dispose }), 'summon_expert', launch === 'activation')
+    const outcome = tool.execute({ expert: 'reviewer', task: 'review' }, { agent: {}, signal: controller.signal }).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
+    try {
+      await entered
+      controller.abort(reason)
+    } finally { release() }
+    expect(await outcome).toEqual({ error: reason })
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('migration: completed result and same-tick parent abort preserve the parent reason', async () => {
+    const controller = new AbortController()
+    const reason = new Error('ORIGINAL_ABORT')
+    const dispose = vi.fn(async () => undefined)
+    const tool = cancellationTool(async () => {
+      queueMicrotask(() => controller.abort(reason))
+      return { result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }), dispose }
+    })
+    await expect(tool.execute({ expert: 'reviewer', task: 'review' }, { agent: {}, signal: controller.signal })).rejects.toBe(reason)
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('rc1: already cancelled work never reaches the provider', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancel before admission')
+    controller.abort(reason)
+    const start = vi.fn(async () => ({ result: Promise.resolve({ output: [], stopReason: 'completed' }), dispose: async () => undefined }))
+    const tool = cancellationTool(start)
+    await expect(tool.execute({ expert: 'reviewer', task: 'review' }, { agent: {}, signal: controller.signal })).rejects.toBe(reason)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it.each(['active', 'startup'] as const)('rc1 review-regression: %s cancellation wins when dispose rejects the child result', async phase => {
+    const controller = new AbortController()
+    const reason = new Error('original parent cancellation')
+    const childError = new Error('child rejected during disposal')
+    let rejectResult!: (error: unknown) => void
+    const result = new Promise((_resolve, reject) => { rejectResult = reject })
+    let admitted!: () => void
+    const ready = new Promise<void>(resolve => { admitted = resolve })
+    const dispose = vi.fn(async () => { rejectResult(childError) })
+    const tool = cancellationTool(async () => {
+      if (phase === 'startup') controller.abort(reason)
+      queueMicrotask(admitted)
+      return { result, dispose }
+    })
+    const outcome = tool.execute({ expert: 'reviewer', task: 'review' }, { agent: {}, signal: controller.signal }).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
+    if (phase === 'active') {
+      await ready
+      await new Promise<void>(resolve => setImmediate(resolve))
+      controller.abort(reason)
+    }
+    await expect(outcome).resolves.toEqual({ error: reason })
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('rc1: parent cancellation survives a failing cleanup', async () => {
+    const controller = new AbortController()
+    const reason = new Error('parent cancellation')
+    let published!: () => void
+    const ready = new Promise<void>(resolve => { published = resolve })
+    const dispose = vi.fn(async () => { throw new Error('cleanup failure') })
+    const tool = cancellationTool(async () => {
+      queueMicrotask(published)
+      return { result: new Promise(() => {}), dispose }
+    })
+    const outcome = tool.execute({ expert: 'reviewer', task: 'review' }, { agent: {}, signal: controller.signal }).then((value: unknown) => ({ value }), (error: unknown) => ({ error }))
+    await ready
+    controller.abort(reason)
+    await expect(outcome).resolves.toEqual({ error: reason })
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('rc1: cancelling a batch stops its queue and drains active children', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancel whole batch')
+    let active = 0
+    let peak = 0
+    const disposers: any[] = []
+    const start = vi.fn(async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      let finish!: (result: any) => void
+      const result = new Promise(resolve => { finish = resolve })
+      const dispose = vi.fn(async () => { active -= 1; finish({ output: [], stopReason: 'cancelled' }) })
+      disposers.push(dispose)
+      if (start.mock.calls.length === 4) queueMicrotask(() => controller.abort(reason))
+      return { result, dispose }
+    })
+    const tool = cancellationTool(start, 'summon_experts')
+    await expect(tool.execute({ experts: Array.from({ length: 8 }, () => ({ expert: 'reviewer', task: 'review' })) }, { agent: {}, signal: controller.signal })).rejects.toBe(reason)
+    expect(start).toHaveBeenCalledTimes(4)
+    expect(peak).toBe(4)
+    expect(active).toBe(0)
+    for (const dispose of disposers) expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])('migration: background model/effort forwarding and key isolation with flat=%s', async flat => {
+    const host = backgroundHost(undefined, flat)
+    const exec = { agent: { id: 'model-owner' }, signal: new AbortController().signal }
+    const route = { provider: 'deepseek', model: 'deepseek-chat', reasoning_effort: 'low' }
+    try {
+      const receipt = await host.tool('summon_expert').execute({ expert: 'reviewer', task: 'review', background: true, key: 'route-key', ...route }, exec)
+      await vi.waitFor(() => expect(host.activations).toHaveLength(1))
+      const spec = host.activations[0]!.spec
+      const request = flat ? spec : spec.request
+      expect(request.parent).toBe(exec.agent)
+      expect(request.agentOptions).toEqual({ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'low' })
+      expect(spec.delivery).toBe('parent')
+      expect(receipt.runtime.agencyBuild).toBe(PACKAGE_MANIFEST.version)
+      await expect(host.tool('summon_expert').execute({ expert: 'reviewer', task: 'review', background: true, key: 'route-key', ...route, reasoning_effort: 'high' }, exec)).rejects.toThrow(/key|fingerprint|different/i)
+      host.activations[0]!.finish({ output: [{ type: 'text', text: 'route retained' }], stopReason: 'completed' })
+      await vi.waitFor(async () => expect((await host.tool('expert_job').execute({ jobId: receipt.job.jobId }, exec)).job.status).toBe('completed'))
+      const batch = await host.tool('summon_experts').execute({ background: true, ...route, experts: [{ expert: 'reviewer', task: 'A' }, { expert: 'reviewer', task: 'B', ...route, reasoning_effort: 'high' }] }, exec)
+      await vi.waitFor(() => expect(host.activations).toHaveLength(3))
+      const requests = host.activations.slice(1).map(item => flat ? item.spec : item.spec.request)
+      expect(requests.map(item => [item.prompt[0].text, item.agentOptions.reasoningEffort]).sort(([a], [b]) => a.localeCompare(b))).toEqual([['A', 'low'], ['B', 'high']])
+      await host.tool('expert_job').execute({ jobId: batch.job.jobId, action: 'cancel' }, exec)
+    } finally { await host.cleanup() }
   })
 
   it('资源释放失败时向调用方抛出异常', async () => {
@@ -562,6 +1028,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async () => ({
           childId: 'child-1',
           name: 'reviewer',
@@ -595,6 +1062,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, any>) => {
           activationSpec = spec
           return {
@@ -643,8 +1111,8 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { depthLimit: true } }),
-        namesOf: () => ({ self: 'lead' }),
         rootOf: () => parentAgent,
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, any>) => {
           activationSpec = spec
           return {
@@ -699,6 +1167,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, any>) => {
           activationSpec = spec
           // 模拟宿主创建子代理派发 agent/created (source: startup)
@@ -750,7 +1219,7 @@ describe('summon_expert', () => {
     expect(startupSections[0]).toMatchObject({ name: 'deployment:persona-prefix', text: 'body' })
     expect(startupRestrictions).toHaveLength(1)
     expect(startupRestrictions[0]).toEqual({
-      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'],
+      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'expert_job'],
     })
 
     // 模拟冷恢复 (source: resume)，重新派发同一个 childId
@@ -772,7 +1241,7 @@ describe('summon_expert', () => {
     expect(resumeSections[0]).toMatchObject({ name: 'deployment:persona-prefix', text: 'body' })
     expect(resumeRestrictions).toHaveLength(1)
     expect(resumeRestrictions[0]).toEqual({
-      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'],
+      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'expert_job'],
     })
 
     // 模拟跨进程重启：落盘后清空内存注册表，模拟完全不同的进程生命周期
@@ -805,7 +1274,7 @@ describe('summon_expert', () => {
     expect(restartResumeSections[0]).toMatchObject({ name: 'deployment:persona-prefix', text: 'body' })
     expect(restartResumeRestrictions).toHaveLength(1)
     expect(restartResumeRestrictions[0]).toEqual({
-      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'],
+      deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'expert_job'],
     })
   })
 
@@ -823,6 +1292,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async () => {
           markPublished()
           return {
@@ -875,6 +1345,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => {
           startOptions = spec
           return {
@@ -900,7 +1371,7 @@ describe('summon_expert', () => {
     await expect(summon.execute({ expert: 'reviewer', task: 'review' }, { agent: {} })).resolves.toEqual({ expert: 'Reviewer', answer: 'done' })
     expect(startOptions).toMatchObject({ label: 'Reviewer' })
     expect(getSubagentConfig(startOptions!.childId as string)).toMatchObject({
-      toolFilter: { deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'] },
+      toolFilter: { deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'expert_job'] },
     })
     expect(startOptions).not.toHaveProperty('maxDepth')
   })
@@ -913,6 +1384,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => {
           startOptions = spec
           return {
@@ -1080,6 +1552,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: false } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async () => { throw new Error('must not start') },
       },
       systemPrompt: { section: () => undefined },
@@ -1105,6 +1578,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async () => { throw new Error('provider start reached') },
       },
       systemPrompt: { section: () => undefined },
@@ -1133,6 +1607,7 @@ describe('summon_expert', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async () => ({
           result: Promise.resolve({ output: [{ type: 'text', text: 'partial result' }], stopReason: 'cancelled' }),
           dispose: async () => undefined,
@@ -2172,6 +2647,7 @@ describe('summon_experts', () => {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
         getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: { label?: string }) => {
           if (spec.label === 'Historian') {
             return {
@@ -2225,6 +2701,7 @@ describe('summon_experts', () => {
       },
       subagents: {
         getProvider: () => spawnProvider,
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => {
           startedSpecs.push(spec)
           return {
@@ -2295,6 +2772,7 @@ describe('summon_experts', () => {
       },
       subagents: {
         getProvider: () => spawnProvider,
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => {
           startedSpecs.push(spec)
           return {
@@ -2417,6 +2895,7 @@ describe('summon_experts', () => {
       },
       subagents: {
         getProvider: () => spawnProvider,
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => ({
           result: Promise.resolve({ output: [{ type: 'text', text: String(spec.label) }], stopReason: 'completed' }),
           dispose: async () => undefined,

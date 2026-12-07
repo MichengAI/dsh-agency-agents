@@ -1,6 +1,9 @@
 import ts from 'typescript'
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 const decoratorSyntax = /^\s*@[A-Za-z_$][\w$]*/m
 
@@ -35,6 +38,7 @@ function standardDecoratorPlugin() {
 }
 
 export default defineConfig({
+  define: { __AGENCY_BUILD_VERSION__: JSON.stringify(version) },
   plugins: [standardDecoratorPlugin()],
   resolve: {
     alias: {
@@ -44,6 +48,7 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts'],
+    setupFiles: ['./test/isolated-home.ts'],
     testTimeout: 30000,
   },
 })

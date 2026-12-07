@@ -62,7 +62,9 @@ import {
 } from './model-selection.js'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { createBackgroundJobs } from './background-jobs.js'
+
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -70,8 +72,12 @@ import { TextDecoder } from 'node:util'
 import { ZH_DIVISION, ZH_NAME } from './names.js'
 export { ZH_NAME }
 import { createAgencyLocaleReader, createHostLocaleReader, formatHost, localizedExpertDescription, localizedExpertName, matchDivision, renderExpertList, renderSummonResults, type LocaleId } from './i18n.js'
-import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation } from './settings-compat.js'
+import { isLiveValue, loadHostModule, profileHome, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation } from './settings-compat.js'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
+
+declare const __AGENCY_BUILD_VERSION__: string
+/** Package version captured by the build; independent of runtime manifest edits. */
+export const AGENCY_BUILD_VERSION: string = __AGENCY_BUILD_VERSION__
 
 export const name = 'agency-agents'
 export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webServer']
@@ -202,20 +208,27 @@ export async function mapPool<T, R>(
   items: readonly T[],
   concurrency: number,
   mapper: (item: T, index: number) => Promise<R>,
+  signal?: AbortSignal,
 ): Promise<R[]> {
+  signal?.throwIfAborted()
   if (items.length === 0) return []
   const limit = Math.max(1, Math.min(concurrency, items.length))
   const results = new Array<R>(items.length)
   let next = 0
   const workers = Array.from({ length: limit }, async () => {
     while (true) {
+      signal?.throwIfAborted()
       const index = next
       next += 1
       if (index >= items.length) return
       results[index] = await mapper(items[index]!, index)
     }
   })
-  await Promise.all(workers)
+  const settled = await Promise.allSettled(workers)
+  signal?.throwIfAborted()
+  for (const outcome of settled) {
+    if (outcome.status === 'rejected') throw outcome.reason
+  }
   return results
 }
 
@@ -977,6 +990,7 @@ export function apply(ctx: Context, config: Config): void {
   type SubagentRunResult = Awaited<SubagentRunHandle['result']>
 
   async function awaitSubagentRun(run: SubagentRunHandle, signal?: AbortSignal): Promise<SubagentRunResult> {
+    let runFailed = false
     let disposal: Promise<void> | undefined
     const dispose = (): Promise<void> => {
       if (disposal === undefined) {
@@ -991,8 +1005,16 @@ export function apply(ctx: Context, config: Config): void {
     if (signal === undefined) {
       try {
         return await run.result
+      } catch (error) {
+        runFailed = true
+        throw error
       } finally {
-        await dispose()
+        try {
+          await dispose()
+        } catch (error) {
+          if (!runFailed) throw error
+          console.warn('[agency-agents] cleanup failed after run failure:', error)
+        }
       }
     }
     let rejectAborted!: (reason: unknown) => void
@@ -1001,17 +1023,28 @@ export function apply(ctx: Context, config: Config): void {
       void dispose().catch(() => undefined)
       rejectAborted(signal.reason ?? new Error())
     }
+    // Observe both promises before cancellation can reject either of them.
+    const completion = Promise.race([run.result, aborted])
     signal.addEventListener('abort', onAbort, { once: true })
     try {
-      if (signal.aborted) {
-        onAbort()
-        await dispose()
-        throw signal.reason ?? new Error()
-      }
-      return await Promise.race([run.result, aborted])
+      if (signal.aborted) onAbort()
+      const result = await completion
+      signal.throwIfAborted()
+      return result
+    } catch (error) {
+      runFailed = true
+      signal.throwIfAborted()
+      throw error
     } finally {
       signal.removeEventListener('abort', onAbort)
-      await dispose()
+      try {
+        await dispose()
+      } catch (error) {
+        if (!runFailed && !signal.aborted) throw error
+        // Run failure or cancellation remains primary; report cleanup failure separately.
+        console.warn('[agency-agents] cleanup failed after run failure or cancellation:', error)
+      }
+      if (!runFailed) signal.throwIfAborted()
     }
   }
 
@@ -1022,13 +1055,23 @@ export function apply(ctx: Context, config: Config): void {
     parent: SubagentStartRequest['parent']
     signal?: AbortSignal
     maxDepth?: number
+    delivery?: 'parent' | 'caller'
     agentOptions?: AgentOptions
     persona: string
     toolFilter: { deny: string[] }
   }
 
   async function startSubagentRun(providerName: string, options: ExpertSubagentStart): Promise<SubagentRunHandle> {
-    const { slug, persona, toolFilter, label, signal, prompt, parent, maxDepth, agentOptions } = options
+    const { slug, persona, toolFilter, label, signal, prompt, parent, maxDepth, agentOptions, delivery = 'caller' } = options
+    signal?.throwIfAborted()
+    type LegacyActivationSpec = {
+      provider: string
+      label: string
+      childId?: ReturnType<typeof SessionId>
+      request: Omit<SubagentStartRequest, 'label' | 'signal'>
+      signal: AbortSignal
+      delivery: 'parent' | 'caller'
+    }
     type FlatActivationSpec = Omit<SubagentStartRequest, 'label' | 'signal'> & {
       provider: string
       label: string
@@ -1038,24 +1081,41 @@ export function apply(ctx: Context, config: Config): void {
       delivery: 'parent' | 'caller'
     }
     const service = ctx.subagents as unknown as {
-      startActivation?: (spec: FlatActivationSpec) => Promise<SubagentRunHandle>
+      start?: (name: string, request: SubagentStartRequest & { persona?: string; toolFilter?: { deny: string[] } }) => Promise<SubagentRun>
+      startActivation?: (spec: LegacyActivationSpec | FlatActivationSpec) => Promise<SubagentRunHandle>
+      namesOf?: unknown
+      rootOf?: unknown
     }
     const runSignal = signal ?? new AbortController().signal
-    // DSH 0.2.2-rc.2+: 统一通过 startActivation 按 FlatActivationSpec 调用，由持久注册表守护首次启动与后续冷恢复
+    // DSH 0.2.1-rc.1+: 优先使用 startActivation，由持久注册表守护首次启动与后续冷恢复；
+    // 0.2.2-rc.2+ 起 SubagentRuntime 提供 namesOf/rootOf 且 startActivation 改为顶层平铺字段（无 request 包装）。
     if (typeof service.startActivation === 'function') {
       const childId = SessionId(randomUUID())
       recordSubagentConfig(childId, { slug, persona, toolFilter }, ctx)
-      const spec: FlatActivationSpec = {
-        provider: providerName,
-        label: label ?? providerName,
-        childId,
+      const usesFlatSpec = typeof service.namesOf === 'function' || typeof service.rootOf === 'function'
+      const requestPayload = {
         parent,
         prompt,
         ...(agentOptions === undefined ? {} : { agentOptions }),
         ...(maxDepth === undefined ? {} : { maxDepth }),
-        signal: runSignal,
-        delivery: 'caller',
       }
+      const spec: LegacyActivationSpec | FlatActivationSpec = usesFlatSpec
+        ? {
+            provider: providerName,
+            label: label ?? providerName,
+            childId,
+            ...requestPayload,
+            signal: runSignal,
+            delivery,
+          }
+        : {
+            provider: providerName,
+            label: label ?? providerName,
+            childId,
+            request: requestPayload,
+            signal: runSignal,
+            delivery,
+          }
       try {
         return await service.startActivation(spec)
       } catch (error) {
@@ -1063,6 +1123,19 @@ export function apply(ctx: Context, config: Config): void {
         forgetSubagentConfig(childId, ctx)
         throw error
       }
+    }
+    // DSH 0.2.0-rc.1 / 0.2.0-rc.2: start-time persona / toolFilter 兜底。
+    if (typeof service.start === 'function') {
+      return service.start(providerName, {
+        label,
+        prompt,
+        parent,
+        signal: runSignal,
+        ...(agentOptions === undefined ? {} : { agentOptions }),
+        ...(maxDepth === undefined ? {} : { maxDepth }),
+        persona,
+        toolFilter,
+      })
     }
     throw new Error(formatHost(activeLocale(), 'error.subagentsUnavailable'))
   }
@@ -1073,7 +1146,9 @@ export function apply(ctx: Context, config: Config): void {
     exec: ToolRunContext,
     modelRequest: DelegationModelRequest = {},
     preflightCache?: Map<string, Promise<AgentOptions | undefined>>,
+    delivery: 'parent' | 'caller' = 'caller',
   ): Promise<{ expert: string; answer: string }> {
+    exec.signal?.throwIfAborted()
     const locale = activeLocale()
     // 单条与批量召唤共用同一套任务校验，避免单条路径绕过码点上限
     const taskText = normalizeTask(task, locale, undefined, getTaskMaxChars())
@@ -1095,6 +1170,7 @@ export function apply(ctx: Context, config: Config): void {
       toolStep: (exec as { toolStep?: unknown }).toolStep,
     }, preflightCache)
     const { prompt: persona } = await personaSource.getPrompt(expert.slug, expert.division, locale)
+    exec.signal?.throwIfAborted()
     const run = await startSubagentRun(config.provider, {
       slug: expert.slug,
       label: localizedExpertName(expert, locale),
@@ -1105,6 +1181,7 @@ export function apply(ctx: Context, config: Config): void {
       ...(agentOptions === undefined ? {} : { agentOptions }),
       ...(maxDepth === undefined ? {} : { maxDepth }),
       signal: exec.signal,
+      delivery,
     })
     const result = await awaitSubagentRun(run, exec.signal)
     const text = textBlocks(result.output)
@@ -1113,6 +1190,81 @@ export function apply(ctx: Context, config: Config): void {
       throw new Error(formatHost(locale, 'error.expertRun', { reason: result.stopReason, detail }))
     }
     return { expert: localizedExpertName(expert, locale), answer: text }
+  }
+
+  // Compiled into the loaded module; never infer runtime identity from mutable package metadata.
+  const agencyBuild = AGENCY_BUILD_VERSION
+
+  // Construct lazily so a damaged background-state file leaves synchronous tools usable.
+  let jobs: ReturnType<typeof createBackgroundJobs> | undefined
+  let backgroundClosing = false
+  const backgroundJobs = (): ReturnType<typeof createBackgroundJobs> => {
+    if (backgroundClosing) throw new Error('Agency plugin is shutting down')
+    if (!jobs) {
+      const home = profileHome(ctx)
+      jobs = createBackgroundJobs({ ...(home ? { file: join(home, 'agency-background-jobs.json') } : {}) })
+    }
+    return jobs
+  }
+  const jobOwner = (exec: ToolRunContext): string => {
+    const agent = exec.agent as unknown as { id?: unknown; session?: { id?: unknown } } | undefined
+    const owner = agent?.session?.id ?? agent?.id
+    if (typeof owner !== 'string' || !owner.trim()) throw new Error('Background jobs require an owning session')
+    return owner
+  }
+  const runtimeEvidence = (exec: ToolRunContext) => {
+    let ptcTimeout: { defaultMs: number; maxMs: number } | null = null
+    try {
+      const runtime = ctx.get?.('ptcRuntime') as { timeout?: { defaultMs?: unknown; maxMs?: unknown } } | undefined
+      const timeout = runtime?.timeout
+      if (typeof timeout?.defaultMs === 'number' && typeof timeout.maxMs === 'number') {
+        ptcTimeout = { defaultMs: timeout.defaultMs, maxMs: timeout.maxMs }
+      }
+    } catch { /* Optional public service; no guessed configuration values. */ }
+    return { agencyBuild, observedAt: new Date().toISOString(), ptcTimeout, startActivation: typeof ctx.subagents.startActivation === 'function', owner: jobOwner(exec) }
+  }
+  const queueBackground = (
+    kind: string, input: unknown, key: unknown, exec: ToolRunContext,
+    work: (runExec: ToolRunContext, publish: (partial: unknown) => void) => Promise<unknown>,
+  ) => {
+    exec.signal?.throwIfAborted()
+    if (typeof ctx.subagents.startActivation !== 'function') throw new Error('Background mode requires startActivation')
+    const owner = jobOwner(exec)
+    if (key !== undefined && typeof key !== 'string') throw new Error('Background key must be a string')
+    const fingerprint = createHash('sha256').update(JSON.stringify({ kind, input, provider: config.provider, maxDepth })).digest('hex')
+    return backgroundJobs().start({ owner, key, fingerprint, work: (signal, publish) => work({ ...exec, signal }, publish) })
+  }
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => async () => { backgroundClosing = true; await jobs?.shutdown() }, 'agency-agents: drain background jobs')
+  }
+  // rc1's workspace service emits this awaited lifecycle event; its types are optional here.
+  type SessionActivity = { kind: string; items: unknown[] }
+  const sessionLifecycle = ctx as unknown as { on?: (event: string, listener: (event: { sessionId: string }, next: () => Promise<SessionActivity[]>) => Promise<unknown>) => unknown }
+  sessionLifecycle.on?.('workspace/session-stop', async ({ sessionId }) => { await jobs?.cancelOwner(sessionId) })
+  sessionLifecycle.on?.('workspace/session-activity', async ({ sessionId }, next) => {
+    const rest = await next()
+    if (!jobs?.hasActiveOwner(sessionId)) return rest
+    return [{ kind: 'job', items: [{ id: 'agency-background:' + sessionId, label: 'Agency expert background work' }] }, ...rest]
+  })
+
+  async function runExperts(specs: readonly SummonExpertSpec[], exec: ToolRunContext, topModelRequest: DelegationModelRequest, publish?: (partial: unknown) => void) {
+    const partial: SummonExpertItemResult[] = []
+    const preflightCache = new Map<string, Promise<AgentOptions | undefined>>()
+    const results = await mapPool(specs, SUMMON_EXPERTS_CONCURRENCY, async (spec, index) => {
+      let result: SummonExpertItemResult
+      try {
+        const itemModelRequest = mergeBatchExpertModelRequest(topModelRequest, spec)
+        const run = () => runExpert(spec.expert, spec.task, exec, itemModelRequest, preflightCache, publish ? 'parent' : 'caller')
+        result = toSummonItemResult(spec.expert, publish ? await backgroundJobs().withSlot(exec.signal!, run) : await run())
+      } catch (error) {
+        exec.signal?.throwIfAborted()
+        result = toSummonItemResult(spec.expert, error instanceof Error ? error : new Error(String(error)))
+      }
+      partial[index] = result
+      publish?.({ results: partial.flatMap((item, inputIndex) => item ? [{ inputIndex, ...item }] : []) })
+      return result
+    }, exec.signal)
+    return { results: results.map((item, inputIndex) => ({ ...(publish ? { inputIndex } : {}), expert: item.expert, ok: item.ok, answer: item.answer, ...(item.error === undefined ? {} : { error: item.error }) })) }
   }
 
   ctx.tools.register(defineTool({
@@ -1124,18 +1276,22 @@ export function apply(ctx: Context, config: Config): void {
       provider: { type: 'string', description: 'Optional LLM provider id for this expert; requires `model`. Omit `provider`, `model`, and `reasoning_effort` to inherit the current conversation model; call `list_subagent_models` first when available.' },
       model: { type: 'string', description: 'Optional model id within that provider; requires `provider`.' },
       reasoning_effort: { type: 'string', description: 'Optional reasoning effort id; requires `provider` and `model`. Omit to use that model\'s default effort.' },
+      background: { type: 'boolean', description: 'Return a durable background receipt; read expert_job for the actual result.' },
+      key: { type: 'string', description: 'Optional session-scoped background idempotency key.' },
     },
     output: {
-      schema: { type: 'object', additionalProperties: false, properties: { expert: { type: 'string', required: true }, answer: { type: 'string', required: true } } },
-      render: (_args, value) => [{ type: 'text', text: value.answer as string }],
+      schema: { type: 'object', additionalProperties: false, properties: { expert: { type: 'string', required: true }, answer: { type: 'string', required: true }, job: { type: 'json' }, runtime: { type: 'json' } } },
+      render: (_args, value) => [{ type: 'text', text: value.job ? JSON.stringify(value) : value.answer as string }],
     },
     async execute(args, exec) {
       await ensureReady()
-      return runExpert(args.expert, args.task, exec, {
-        provider: args.provider,
-        model: args.model,
-        reasoning_effort: args.reasoning_effort,
-      })
+      const modelRequest = { provider: args.provider, model: args.model, reasoning_effort: args.reasoning_effort }
+      if (args.background === true) {
+        const task = normalizeTask(args.task, activeLocale(), undefined, getTaskMaxChars())
+        const job = queueBackground('single', { expert: args.expert, task, modelRequest }, args.key, exec, runExec => backgroundJobs().withSlot(runExec.signal!, () => runExpert(args.expert, task, runExec, modelRequest, undefined, 'parent')))
+        return { expert: String(args.expert), answer: 'Accepted background job; use expert_job with the returned jobId for the actual result.', job, runtime: runtimeEvidence(exec) }
+      }
+      return runExpert(args.expert, args.task, exec, modelRequest)
     },
   }))
 
@@ -1143,6 +1299,8 @@ export function apply(ctx: Context, config: Config): void {
     name: 'summon_experts',
     description: 'Summon multiple domain experts in parallel to work on one mission. If the user already named these experts, call this immediately. Do not read the project or do the analysis yourself. At most 8 experts run with concurrency 4; if some fail, successful answers are still returned.',
     parameters: {
+      background: { type: 'boolean', description: 'Return a background job receipt with ordered partial results.' },
+      key: { type: 'string', description: 'Optional session-scoped background idempotency key.' },
       provider: { type: 'string', description: 'Optional default LLM provider id for the batch (requires `model`). Omit to inherit the current conversation model; call `list_subagent_models` first when available.' },
       model: { type: 'string', description: 'Optional default model id for the batch; requires `provider`.' },
       reasoning_effort: { type: 'string', description: 'Optional default reasoning effort id for the batch; requires `provider` and `model`.' },
@@ -1164,8 +1322,9 @@ export function apply(ctx: Context, config: Config): void {
       },
     },
     output: {
-      schema: { type: 'object', additionalProperties: false, properties: { results: { type: 'array', required: true, items: { type: 'json' } } } },
+      schema: { type: 'object', additionalProperties: false, properties: { results: { type: 'array', required: true, items: { type: 'json' } }, job: { type: 'json' }, runtime: { type: 'json' } } },
       render: (_args, value) => {
+        if (value.job) return [{ type: 'text', text: JSON.stringify(value) }]
         const results = value.results as Array<{ expert: string; ok: boolean; answer: string; error?: string }>
         return [{ type: 'text', text: renderSummonResults(activeLocale(), results) }]
       },
@@ -1195,23 +1354,36 @@ export function apply(ctx: Context, config: Config): void {
         ))
       }
       const specs = validateSummonSpecs(args.experts, locale, getTaskMaxChars())
-      const preflightCache = new Map<string, Promise<AgentOptions | undefined>>()
-      const results = await mapPool(specs, SUMMON_EXPERTS_CONCURRENCY, async (spec) => {
-        try {
-          const itemModelRequest = mergeBatchExpertModelRequest(topModelRequest, spec)
-          return toSummonItemResult(spec.expert, await runExpert(spec.expert, spec.task, exec, itemModelRequest, preflightCache))
-        } catch (error) {
-          return toSummonItemResult(spec.expert, error instanceof Error ? error : new Error(String(error)))
-        }
-      })
-      return {
-        results: results.map((item) => ({
-          expert: item.expert,
-          ok: item.ok,
-          answer: item.answer,
-          ...(item.error === undefined ? {} : { error: item.error }),
-        })),
+      if (args.background === true) {
+        const job = queueBackground('batch', { specs, topModelRequest }, args.key, exec, (runExec, publish) => runExperts(specs, runExec, topModelRequest, publish))
+        return { results: [], job, runtime: runtimeEvidence(exec) }
       }
+      return runExperts(specs, exec, topModelRequest)
+    },
+  }))
+  ctx.tools.register(defineTool({
+    name: 'expert_job',
+    description: 'Read or cancel an accepted Agency background job belonging to this session. A receipt is not a completed analysis. Read retained partial results and terminal status before reporting conclusions. Cancel is explicit and idempotent.',
+    parameters: {
+      jobId: { type: 'string', required: true, description: 'The jobId returned by a background summon.' },
+      action: { type: 'string', description: 'get (default) or cancel.' },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: { job: { type: 'json', required: true }, runtime: { type: 'json' } } },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute(args, exec) {
+      exec.signal?.throwIfAborted()
+      const owner = jobOwner(exec)
+      const action = args.action ?? 'get'
+      if (action !== 'get' && action !== 'cancel') throw new Error('Expected get or cancel')
+      if (typeof args.jobId !== 'string') throw new Error('Job not found')
+      const manager = backgroundJobs()
+      const job = action === 'cancel' ? manager.cancel(owner, args.jobId) : manager.get(owner, args.jobId)
+      if (!job) throw new Error('Job not found')
+      // The manager already JSON-copies every result and snapshot before returning it.
+      type JsonSnapshot = null | boolean | number | string | JsonSnapshot[] | { [key: string]: JsonSnapshot }
+      return { job: job as unknown as JsonSnapshot, runtime: runtimeEvidence(exec) }
     },
   }))
 
@@ -1236,9 +1408,9 @@ const requireTeam = (snapshot: Parameters<typeof selectTeam>[0], selector: strin
         throw new Error(teamText(locale, '专家团未启用或不存在。'));
     return found.team;
 };
-const teamOutput = { schema: { type: 'object' as const, additionalProperties: false, properties: { report: { type: 'string' as const, required: true as const } } }, render: (_args: unknown, value: {
-        report?: unknown;
-    }) => [{ type: 'text' as const, text: String(value.report ?? '') }] };
+const teamOutput = { schema: { type: 'object' as const, additionalProperties: false, properties: { report: { type: 'string' as const, required: true as const }, job: { type: 'json' as const }, runtime: { type: 'json' as const } } }, render: (_args: unknown, value: {
+        report?: unknown; job?: unknown;
+    }) => [{ type: 'text' as const, text: value.job ? JSON.stringify(value) : String(value.report ?? '') }] };
 ctx.tools.register(localizeTeamTool(defineTool({ name: 'list_expert_teams', description: "列出已启用专家团。召唤前使用 get_expert_team 读取主理人规则及成员分工。", parameters: {}, output: teamOutput,
     async execute(_args, exec) {
         const locale = teamLocale();
@@ -1266,6 +1438,8 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
         provider: { type: 'string', description: "可选：团队默认 LLM provider ID（需与 model 成对提供）。不传时默认沿用当前会话模型；如需更换模型，请先通过 list_subagent_models 查询已授权路线（若该工具可用）。" },
         model: { type: 'string', description: "可选：团队默认模型 ID（需与 provider 成对提供）。" },
         reasoning_effort: { type: 'string', description: "可选：团队默认推理强度 ID（需同时提供 provider 与 model；省略时使用目标模型默认值）。" },
+        background: { type: 'boolean', description: 'Return a background receipt for ordinary teams; native teams already return dispatch receipts.' },
+        key: { type: 'string', description: 'Optional session-scoped background idempotency key.' },
         member_models: {
             type: 'array',
             description: "可选：按团队成员覆盖模型配置，优先级高于团队默认模型。",
@@ -1314,6 +1488,8 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
             toolStep: (exec as { toolStep?: unknown }).toolStep,
         });
         const engine = resolveTeamEngine(ctx, exec.agent, maxDepth, locale);
+        const task = String(args.task ?? '').trim();
+        if (args.background === true && engine.status.mode === 'native') throw new Error('Native teams already return dispatch receipts; omit background and await member reports.');
         if (engine.status.mode === 'native' && engine.service && engine.subagents) {
             const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision,
                 signal: exec.signal, agent: exec.agent!, service: engine.service, subagents: engine.subagents, ctx, provider: config.provider,
@@ -1325,23 +1501,45 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
         const teamCaps = provider?.capabilities
         if (!provider || (maxDepth !== undefined && !teamCaps?.depthLimit))
             throw new Error(teamText(locale, "当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。"));
-        const result = await executeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision, signal: exec.signal,
-            readPersona: async (expert, assetLocale) => (await personaSource.getPrompt(expert.slug, expert.division, assetLocale)).prompt,
-            run: async (member: TeamMemberRun) => {
-                exec.signal?.throwIfAborted();
-                const memberOptions = memberAgentOptions.get(member.slug);
-                const run = await startSubagentRun(config.provider, { slug: member.slug, label: member.name, parent: exec.agent!,
-                    prompt: [{ type: 'text', text: member.prompt }], persona: sanitize(member.persona),
-                    toolFilter: { deny: [...EXPERT_TOOL_DENY] },
-                    ...(memberOptions === undefined ? {} : { agentOptions: memberOptions }),
-                    ...(maxDepth === undefined ? {} : { maxDepth }), signal: exec.signal });
-                const value = await awaitSubagentRun(run, exec.signal);
-                if (value.stopReason !== 'completed')
-                    throw new Error(teamText(locale, "成员未完成：{0}。{1}", [value.stopReason, textBlocks(value.output)]));
-                return textBlocks(value.output);
-            },
-        });
-        return { report: JSON.stringify({ ...result, engine: engine.status }) };
+        const runOrdinary = async (runExec: ToolRunContext, publish?: (partial: unknown) => void) => {
+            const partial: Array<{ inputIndex: number; expert: string; slug: string; ok: boolean; answer: string; error?: string }> = [];
+            const publishMember = (member: TeamMemberRun, value: { ok: boolean; answer: string; error?: string }) => {
+                partial.push({ inputIndex: team.members.findIndex(item => item.expertSlug === member.slug), expert: member.name, slug: member.slug, ...value });
+                publish?.({ team, revision: snapshot.revision, coordinator: effectiveCoordinator(team, locale), collaboration: teamCollaboration(team, locale), results: [...partial].sort((left, right) => left.inputIndex - right.inputIndex), engine: engine.status });
+            };
+            const result = await executeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task, revision: snapshot.revision, signal: runExec.signal,
+                readPersona: async (expert, assetLocale) => (await personaSource.getPrompt(expert.slug, expert.division, assetLocale)).prompt,
+                run: async (member: TeamMemberRun) => {
+                    try {
+                        const work = async () => {
+                            runExec.signal?.throwIfAborted();
+                            const run = await startSubagentRun(config.provider, { slug: member.slug, label: member.name, parent: runExec.agent!,
+                                prompt: [{ type: 'text', text: member.prompt }], persona: sanitize(member.persona),
+                                toolFilter: { deny: [...EXPERT_TOOL_DENY] },
+                                ...(memberAgentOptions.get(member.slug) === undefined ? {} : { agentOptions: memberAgentOptions.get(member.slug) }),
+                                ...(maxDepth === undefined ? {} : { maxDepth }), signal: runExec.signal, delivery: publish ? 'parent' : 'caller' });
+                            const value = await awaitSubagentRun(run, runExec.signal);
+                            if (value.stopReason !== 'completed') throw new Error(teamText(locale, "成员未完成：{0}。{1}", [value.stopReason, textBlocks(value.output)]));
+                            return textBlocks(value.output);
+                        };
+                        const answer = publish ? await backgroundJobs().withSlot(runExec.signal!, work) : await work();
+                        if (!answer.trim()) throw new Error(teamText(locale, "成员未返回有效分析内容"));
+                        if (publish) publishMember(member, { ok: true, answer });
+                        return answer;
+                    } catch (error) {
+                        runExec.signal?.throwIfAborted();
+                        if (publish) publishMember(member, { ok: false, answer: '', error: error instanceof Error ? error.message : String(error) });
+                        throw error;
+                    }
+                },
+            });
+            return { report: JSON.stringify({ ...result, engine: engine.status }) };
+        };
+        if (args.background === true) {
+            const job = queueBackground('team', { team, task, revision: snapshot.revision, memberAgentOptions: [...memberAgentOptions] }, args.key, exec, runOrdinary);
+            return { report: 'Accepted background team job; read expert_job for member results and coverage.', job, runtime: runtimeEvidence(exec) };
+        }
+        return runOrdinary(exec);
     },
 }), teamLocale, [TEAM_TASK_MAX_CHARS]));
 

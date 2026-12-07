@@ -87,7 +87,7 @@ describe('C2b registered team tools', () => {
     const nativeStarts = vi.fn<V2SubagentTeamRuntime['startActivation']>(async spec => ({
       childId: spec.childId ?? 'test-child', name: spec.name ?? 'test-agent',
     }))
-    const standard = { getProvider: () => ({ capabilities: { depthLimit: true } }), startActivation: standardStarts }
+    const standard = { getProvider: () => ({ capabilities: { depthLimit: true } }), namesOf: () => ({ self: 'lead' }), startActivation: standardStarts }
     if (mode === 'native') {
       const native: V2TeamService = {
         isEnabled: () => true, createTask: async () => ({ id: '1', revision: 1 }),
@@ -341,6 +341,7 @@ describe('专家团宿主与远端集成', () => {
         getProvider: () => ({
           capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
         }),
+        namesOf: () => ({ self: 'lead' }),
         startActivation: async (spec: Record<string, unknown>) => {
           starts.push(spec)
           return {
@@ -556,11 +557,11 @@ describe('专家团宿主与远端集成', () => {
       expect(call.text).toContain('严禁使用任何专家召唤工具')
     }
 
-    // 断言 2：队友在 agent/created 时被注入 tools.restrict（严格裁掉 6 个全局召唤工具，坚决排除自身的 spawn_teammate）
+    // 断言 2：队友在 agent/created 时被注入 tools.restrict（严格裁掉 7 个全局召唤与作业工具，坚决排除自身的 spawn_teammate）
     expect(injectedRestrictions).toHaveLength(3)
     for (const filter of injectedRestrictions) {
       expect(filter).toEqual({
-        deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'],
+        deny: ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'expert_job'],
       })
     }
 
@@ -1109,6 +1110,7 @@ describe('专家团宿主与远端集成', () => {
         },
         subagents: {
           getProvider: () => spawnProvider,
+          namesOf: () => ({ self: 'lead' }),
           startActivation: standardStarts,
         },
       } as unknown as Context

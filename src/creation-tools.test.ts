@@ -214,6 +214,76 @@ describe('creation-tools', () => {
     expect(registry.getLatest(0)).toBeNull()
   })
 
+  describe('proposal session isolation', () => {
+    const draft = () => ({
+      kind: 'expert' as const,
+      data: {
+        name: 'Session isolation expert',
+        description: 'Registry ownership fixture',
+        division: 'engineering',
+        emoji: '🧪',
+        prompt: 'Review scoped registry operations.',
+        avatar: 0,
+      },
+      confirmed: false,
+    })
+    const mismatchedSessions = [
+      { owner: 'session-A', caller: undefined, label: 'a scoped draft from a sessionless caller' },
+      { owner: undefined, caller: 'session-A', label: 'a legacy draft from a scoped caller' },
+    ]
+
+    it.each(mismatchedSessions)('hides $label from getLatest', ({ owner, caller }) => {
+      const registry = createProposalRegistry()
+      registry.save(draft(), owner)
+
+      expect(registry.getLatest(0, caller)).toBeNull()
+    })
+
+    it.each(mismatchedSessions)('hides $label from getLatestConfirmed', ({ owner, caller }) => {
+      const registry = createProposalRegistry()
+      registry.save({ ...draft(), confirmed: true }, owner)
+
+      expect(registry.getLatestConfirmed(0, caller)).toBeNull()
+    })
+
+    it.each(mismatchedSessions)('does not confirm $label', ({ owner, caller }) => {
+      const registry = createProposalRegistry()
+      const id = registry.save(draft(), owner)
+
+      expect(registry.confirmLatest(caller)).toBeNull()
+      expect(registry.get(id)?.confirmed).toBe(false)
+      expect(registry.getLatestConfirmed(0, owner)).toBeNull()
+    })
+
+    it('confirms each named session without changing the other session', () => {
+      const registry = createProposalRegistry()
+      const idA = registry.save(draft(), 'session-A')
+      const idB = registry.save(draft(), 'session-B')
+
+      expect(registry.getLatest(0, 'session-A')?.id).toBe(idA)
+      expect(registry.getLatest(0, 'session-B')?.id).toBe(idB)
+      expect(registry.confirmLatest('session-B')?.id).toBe(idB)
+      expect(registry.get(idA)?.confirmed).toBe(false)
+      expect(registry.getLatestConfirmed(0, 'session-A')).toBeNull()
+      expect(registry.getLatestConfirmed(0, 'session-B')?.id).toBe(idB)
+      expect(registry.confirmLatest('session-A')?.id).toBe(idA)
+      expect(registry.getLatestConfirmed(0, 'session-A')?.id).toBe(idA)
+      expect(registry.getLatestConfirmed(0, 'session-B')?.id).toBe(idB)
+    })
+
+    it('keeps sessionless legacy lookup and confirmation within legacy drafts', () => {
+      const registry = createProposalRegistry()
+      const legacyId = registry.save(draft())
+      const scopedId = registry.save(draft(), 'session-A')
+
+      expect(registry.getLatest(0)?.id).toBe(legacyId)
+      expect(registry.confirmLatest()?.id).toBe(legacyId)
+      expect(registry.getLatestConfirmed(0)?.id).toBe(legacyId)
+      expect(registry.get(scopedId)?.confirmed).toBe(false)
+      expect(registry.getLatestConfirmed(0, 'session-A')).toBeNull()
+    })
+  })
+
   it('filters proposals and confirmations by sessionId for cross-window isolation', () => {
     const registry = createProposalRegistry()
     const draftA = {
