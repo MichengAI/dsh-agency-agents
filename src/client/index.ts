@@ -2458,7 +2458,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     },
   ))
 
-  const registerInputTriggerSources = (active: 'zh' | 'en'): (() => void) => {
+  const registerInputTriggerSources = (): (() => void) => {
     const disposers: Array<() => void> = []
     try {
       const teamRemote = remote as TeamRemote
@@ -2558,20 +2558,14 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   }
 
   ctx.effect(() => {
-    let rawLocale = getRawLocaleActive()
-    let disposeSources = registerInputTriggerSources(getActive())
+    // 候选与分组标题在 candidates() 内动态读取 t() 与 getActive()，只需在 zh↔en 切换时刷新提及词典。
+    let active = getActive()
+    const disposeSources = registerInputTriggerSources()
     const unsubscribe = ctx.locale.subscribe(() => {
-      const nextRaw = getRawLocaleActive()
-      if (nextRaw === rawLocale) return
-
-      disposeSources()
-      try {
-        disposeSources = registerInputTriggerSources(getActive())
-        rawLocale = nextRaw
-      } catch (error) {
-        disposeSources = registerInputTriggerSources(getActive())
-        console.error('[agency-agents] @ 菜单分组语言切换失败，已恢复原语言来源：', error)
-      }
+      const next = getActive()
+      if (next === active) return
+      active = next
+      for (const listener of lexiconListeners) listener()
     })
     return () => {
       unsubscribe()

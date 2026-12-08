@@ -366,12 +366,23 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
       const raw = typeof currentActive === 'string' ? currentActive.trim().toLowerCase().split('-', 1)[0] : 'en'
       return dictionaries[(raw in dictionaries ? raw : 'en') as keyof typeof dictionaries]
     }
-    const sources: Array<{ name: string; candidates: (session: unknown, req: { query?: string }) => Promise<Array<{ name: string; section: string }>> }> = []
+    const sources: Array<{
+      name: string
+      candidates: (session: unknown, req: { query?: string }) => Promise<Array<{ name: string; section: string }>>
+      subscribeLexicon?: (session: unknown, listener: () => void) => () => void
+    }> = []
     let registeredSettings: ((props: any) => React.ReactElement) | undefined
+    const registeredSlots = new Map<string, (props: any) => React.ReactElement>()
+    const localeListeners = new Set<() => void>()
     const cleanups: Array<() => void> = []
     const originalDocument = (globalThis as any).document
     const originalMutationObserver = (globalThis as any).MutationObserver
+    const originalFetch = (globalThis as any).fetch
     ;(globalThis as any).MutationObserver = class { observe() {} disconnect() {} }
+    ;(globalThis as any).fetch = async (url: unknown) => ({
+      ok: true,
+      json: async () => (String(url).includes('composer-recommend') ? { enabled: true } : {}),
+    })
     ;(globalThis as any).document = {
       head: { appendChild: () => undefined },
       body: null,
@@ -407,7 +418,10 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
         register: () => () => undefined,
         bind: bindT,
         getSnapshot: () => ({ active: currentActive }),
-        subscribe: () => () => undefined,
+        subscribe: (listener: () => void) => {
+          localeListeners.add(listener)
+          return () => { localeListeners.delete(listener) }
+        },
       },
       remote: {
         $mount: async () => async () => undefined,
@@ -418,6 +432,7 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
         },
         register(options: { name: string }, component: (props: any) => React.ReactElement) {
           if (options.name === 'settings.section') registeredSettings = component
+          registeredSlots.set(options.name, component)
           return () => undefined
         },
       },
@@ -434,6 +449,7 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
     let disposeApply: (() => void) | undefined
     try {
       disposeApply = await apply(ctx as never)
+      await new Promise(resolve => setTimeout(resolve, 0))
       const engineeringSource = sources.find((s) => s.name.endsWith(':engineering'))
       expect(engineeringSource, `missing engineering source for ${String(activeLocale)}`).toBeDefined()
       const candidates = await engineeringSource!.candidates(null, { query: '' })
@@ -442,6 +458,43 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
       expect(teamsSource).toBeDefined()
       const teamCandidates = await teamsSource!.candidates(null, { query: '' })
       expect(teamCandidates).toEqual([])
+
+      const heroRender = registeredSlots.get('conversation.hero.options')
+      const dockRender = registeredSlots.get('conversation.input.dock')
+      expect(heroRender).toBeDefined()
+      expect(dockRender).toBeDefined()
+      const heroEl = heroRender!({ input: { draft: 'frontend', occurrences: [] } })
+      const dockEl = dockRender!({ input: { draft: 'frontend', occurrences: [] }, session: { getSnapshot: () => ({ blank: false }) } })
+      expect(heroEl?.props?.t).toBeTypeOf('function')
+      expect(dockEl?.props?.t).toBeTypeOf('function')
+      expect(heroEl.props.t('recommend.trigger')).toBe(bindT()('recommend.trigger'))
+      expect(dockEl.props.t('recommend.trigger')).toBe(bindT()('recommend.trigger'))
+
+      if (activeLocale === 'ru') {
+        const registerCountBefore = sources.length
+        let lexiconRefreshCount = 0
+        const offLexicon = engineeringSource!.subscribeLexicon?.(null, () => { lexiconRefreshCount += 1 })
+        try {
+          currentActive = 'es'
+          for (const listener of localeListeners) listener()
+          expect(sources.length).toBe(registerCountBefore)
+          expect(lexiconRefreshCount).toBe(0)
+          expect(await engineeringSource!.candidates(null, { query: '' })).toEqual([
+            { name: 'Frontend Developer', hint: stockExpert.slug, section: 'Ingeniería' },
+          ])
+
+          currentActive = 'zh'
+          for (const listener of localeListeners) listener()
+          expect(sources.length).toBe(registerCountBefore)
+          expect(lexiconRefreshCount).toBe(1)
+          expect(await engineeringSource!.candidates(null, { query: '' })).toEqual([
+            { name: '前端开发者', hint: stockExpert.slug, section: '工程' },
+          ])
+        } finally {
+          currentActive = activeLocale
+          offLexicon?.()
+        }
+      }
       expect(registeredSettings).toBeDefined()
       const settingsElement = registeredSettings!({ t: bindT() })
       expect(settingsElement.props.getActive()).toBe(expectedLocale)
@@ -491,6 +544,7 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
       disposeApply?.()
       ;(globalThis as any).document = originalDocument
       ;(globalThis as any).MutationObserver = originalMutationObserver
+      ;(globalThis as any).fetch = originalFetch
     }
   }
 })

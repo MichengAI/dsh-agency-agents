@@ -38,9 +38,8 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
       props.hasMore ? React.createElement('p', { className: 'aag-menu-empty' }, props.t('discovery.refine')) : null,
       [...groups.entries()].map(([division, experts]) => {
         const fallback = props.locale === 'en' ? experts[0].divisionEn : experts[0].divisionZh
-        const divisionLabel = Object.hasOwn(EN_DIVISION, division)
-          ? translateDivision(division, props.t, props.locale === 'en' ? EN_DIVISION : ZH_DIVISION)
-          : fallback
+        const base = props.locale === 'en' ? EN_DIVISION : ZH_DIVISION
+        const divisionLabel = translateDivision(division, props.t, Object.hasOwn(base, division) ? base : { [division]: fallback })
         return React.createElement('div', { key: division },
         React.createElement('div', { className: 'aag-menu-title' }, divisionLabel),
         experts.map(expert => {

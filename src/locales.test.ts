@@ -115,9 +115,20 @@ describe('多语言 i18n 完整性门禁', () => {
   it('translateDivision 使用 8 语词典翻译标准分类，并在缺词典或未知分类时安全回退', () => {
     const tRu = (key: AgencyKey): string => ru[key]
     const tJa = (key: AgencyKey): string => ja[key]
+    const tCustom = (key: AgencyKey): string => (key === ('division.future-domain' as AgencyKey) ? 'Future Domain' : String(key))
     expect(translateDivision('engineering', tRu, EN_DIVISION)).toBe('Инженерия и разработка')
     expect(translateDivision('engineering', tJa, EN_DIVISION)).toBe('エンジニアリング')
+    expect(translateDivision('future-domain', tCustom, EN_DIVISION)).toBe('Future Domain')
     expect(translateDivision('custom', tRu, EN_DIVISION)).toBe('custom')
+    expect(translateDivision('constructor', undefined, EN_DIVISION)).toBe('constructor')
     expect(translateDivision('engineering', (key) => key, EN_DIVISION)).toBe('Engineering')
+  })
+
+  it('西语 paid-media 与葡语新增团队词条用词一致且无误译', () => {
+    expect(es['division.paid-media']).toBe('Publicidad de pago')
+    expect(pt['recommend.teamTag']).toBe('Equipe')
+    expect(pt['recommend.teamReason']).toBe('Objetivo da equipe: {keywords}')
+    expect(pt['recommend.triggerTitle']).toBe('Ver sugestões de especialistas e equipes')
+    expect(pt['tabs.teams']).toBe('Equipes de especialistas')
   })
 })

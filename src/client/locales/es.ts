@@ -79,7 +79,7 @@ export const es: Record<AgencyKey, string> = {
   'division.hr': 'Recursos humanos',
   'division.legal': 'Legal y normativo',
   'division.marketing': 'Marketing',
-  'division.paid-media': 'Medios de pago',
+  'division.paid-media': 'Publicidad de pago',
   'division.product': 'Producto',
   'division.project-management': 'Gestión de proyectos',
   'division.research': 'Investigación',

@@ -25,12 +25,12 @@ export function translateDivision(
   t: ((key: AgencyKey) => string) | undefined,
   fallbackLabels: Readonly<Record<string, string>>,
 ): string {
-  if (t && Object.hasOwn(fallbackLabels, division)) {
+  if (t) {
     const key = `division.${division}` as AgencyKey
     const translated = t(key)
     if (translated && translated !== key) return translated
   }
-  return fallbackLabels[division] ?? division
+  return Object.hasOwn(fallbackLabels, division) ? fallbackLabels[division] : division
 }
 
 /**
