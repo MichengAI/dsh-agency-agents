@@ -330,9 +330,12 @@ test('输入栏专家按钮真实渲染输出 aria-label，文字收起后仍保
   assert.match(enHtml, /<button[^>]*aria-label="Experts"[^>]*>.*<span class="aag-btn-label">Experts<\/span>/)
 })
 
-test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家名与英文简介', async () => {
-  const { apply } = await import('./index.js')
-  const { es } = await import('./locales.js')
+test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专家名，并使用 8 语分类与界面词条', async () => {
+  const { apply, AgencySettingsPanel, AgentsButton } = await import('./index.js')
+  const { ExpertDiscovery } = await import('./expert-discovery.js')
+  const { CustomExpertEditor } = await import('./custom-editor.js')
+  const { zh, en, ja, es, fr, de, ru, pt } = await import('./locales.js')
+  const dictionaries = { zh, en, ja, es, fr, de, ru, pt } as const
   const stockExpert = {
     slug: 'engineering-frontend-developer',
     name: '前端开发者',
@@ -342,19 +345,27 @@ test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家
     emoji: '🖥️',
     division: 'engineering',
     divisionZh: '工程',
+    divisionEn: 'Engineering',
     custom: false,
   }
 
-  for (const [activeLocale, expectedLocale, expectedName, expectedSection] of [
-    ['es', 'en', 'Frontend Developer', 'Engineering'],
-    ['ja', 'en', 'Frontend Developer', 'Engineering'],
-    ['pt-BR', 'en', 'Frontend Developer', 'Engineering'],
-    ['en-US', 'en', 'Frontend Developer', 'Engineering'],
-    [undefined, 'en', 'Frontend Developer', 'Engineering'],
-    ['zh', 'zh', '前端开发者', '工程'],
-    ['zh-CN', 'zh', '前端开发者', '工程'],
+  for (const [activeLocale, expectedLocale, expectedName, expectedSection, expectedTeamsLabel] of [
+    ['ru', 'en', 'Frontend Developer', 'Инженерия и разработка', 'Команды экспертов'],
+    ['es', 'en', 'Frontend Developer', 'Ingeniería', 'Equipos de especialistas'],
+    ['ja', 'en', 'Frontend Developer', 'エンジニアリング', 'エキスパートチーム'],
+    ['fr', 'en', 'Frontend Developer', 'Ingénierie', 'Équipes d’experts'],
+    ['de', 'en', 'Frontend Developer', 'Ingenieurwesen', 'Expertenteams'],
+    ['pt-BR', 'en', 'Frontend Developer', 'Engenharia', 'Equipes de especialistas'],
+    ['en-US', 'en', 'Frontend Developer', 'Engineering', 'Expert teams'],
+    [undefined, 'en', 'Frontend Developer', 'Engineering', 'Expert teams'],
+    ['zh', 'zh', '前端开发者', '工程', '专家团'],
+    ['zh-CN', 'zh', '前端开发者', '工程', '专家团'],
   ] as const) {
     let currentActive: unknown = activeLocale
+    const resolveDict = () => {
+      const raw = typeof currentActive === 'string' ? currentActive.trim().toLowerCase().split('-', 1)[0] : 'en'
+      return dictionaries[(raw in dictionaries ? raw : 'en') as keyof typeof dictionaries]
+    }
     const sources: Array<{ name: string; candidates: (session: unknown, req: { query?: string }) => Promise<Array<{ name: string; section: string }>> }> = []
     let registeredSettings: ((props: any) => React.ReactElement) | undefined
     const cleanups: Array<() => void> = []
@@ -383,6 +394,7 @@ test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家
       getLatestProposal: async () => ({ ok: true as const, value: null }),
       getTeams: async () => ({ ok: true as const, value: { teams: [], enabledTeams: [], revision: 1 } }),
     }
+    const bindT = () => (key: string) => (resolveDict() as Record<string, string>)[key] ?? key
     const ctx = {
       effect(fn: () => void | (() => void)) {
         const dispose = fn()
@@ -393,7 +405,7 @@ test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家
       },
       locale: {
         register: () => () => undefined,
-        bind: () => (key: string) => (es as Record<string, string>)[key] ?? key,
+        bind: bindT,
         getSnapshot: () => ({ active: currentActive }),
         subscribe: () => () => undefined,
       },
@@ -426,9 +438,54 @@ test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家
       expect(engineeringSource, `missing engineering source for ${String(activeLocale)}`).toBeDefined()
       const candidates = await engineeringSource!.candidates(null, { query: '' })
       expect(candidates).toEqual([{ name: expectedName, hint: stockExpert.slug, section: expectedSection }])
+      const teamsSource = sources.find((s) => s.name.endsWith(':teams'))
+      expect(teamsSource).toBeDefined()
+      const teamCandidates = await teamsSource!.candidates(null, { query: '' })
+      expect(teamCandidates).toEqual([])
       expect(registeredSettings).toBeDefined()
-      const settingsElement = registeredSettings!({})
+      const settingsElement = registeredSettings!({ t: bindT() })
       expect(settingsElement.props.getActive()).toBe(expectedLocale)
+
+      const t = bindT()
+      const settingsHtml = renderToStaticMarkup(React.createElement(AgencySettingsPanel, {
+        ...settingsElement.props,
+        t: t as never,
+      }))
+      expect(settingsHtml).toContain(expectedTeamsLabel)
+
+      const buttonHtml = renderToStaticMarkup(React.createElement(AgentsButton, {
+        remote: remote as never,
+        getActive: settingsElement.props.getActive,
+        t: t as never,
+      }))
+      expect(buttonHtml).toContain(t('settings.nav'))
+
+      const discoveryHtml = renderToStaticMarkup(React.createElement(ExpertDiscovery, {
+        experts: [stockExpert],
+        enabled: new Set([stockExpert.slug]),
+        locale: expectedLocale,
+        t: t as never,
+        query: '',
+        busy: false,
+        hasMore: false,
+        onQuery: () => undefined,
+        onPick: () => undefined,
+        avatarSrc: () => '',
+      }))
+      expect(discoveryHtml).toContain(`class="aag-menu-title">${expectedSection}<`)
+
+      const editorHtml = renderToStaticMarkup(React.createElement(CustomExpertEditor, {
+        expert: { name: '', description: '', division: 'engineering', prompt: '', emoji: '🧩', avatar: 0 },
+        enabled: false,
+        revision: 1,
+        divisions: ['engineering'],
+        remote: remote as never,
+        t: t as never,
+        locale: expectedLocale,
+        onSaved: () => undefined,
+        onClose: () => undefined,
+      }))
+      expect(editorHtml).toContain(expectedSection)
     } finally {
       for (const cleanup of cleanups.reverse()) cleanup()
       disposeApply?.()
@@ -436,4 +493,26 @@ test('客户端非 zh 语言（含 es/ja/en-US/未设置）回退为英文专家
       ;(globalThis as any).MutationObserver = originalMutationObserver
     }
   }
+})
+
+test('PromptDialog 与 LibraryConfirm 在传入 closeDialogLabel 时输出 8 语关闭标签', async () => {
+  const { ru } = await import('./locales.js')
+  const confirmHtml = renderToStaticMarkup(React.createElement(LibraryConfirm, {
+    title: 'Подтвердить',
+    confirmLabel: 'OK',
+    cancelLabel: 'Отмена',
+    closeDialogLabel: ru['modal.close'],
+    confirm: () => undefined,
+    close: () => undefined,
+  }))
+  assert.match(confirmHtml, /aria-label="Закрыть окно"/)
+  const promptHtml = renderToStaticMarkup(React.createElement(PromptDialog, {
+    value: { name: 'Эксперт', prompt: 'Текст' },
+    title: 'Промпт',
+    closeLabel: ru['settings.promptClose'],
+    closeDialogLabel: ru['modal.close'],
+    returnFocus: undefined as unknown as HTMLElement,
+    onClose: () => undefined,
+  }))
+  assert.match(promptHtml, /aria-label="Закрыть окно"/)
 })

@@ -116,6 +116,7 @@ export function LibraryConfirm(props: {
   children?: React.ReactNode
   confirmLabel: string
   cancelLabel: string
+  closeDialogLabel?: string
   busy?: boolean
   error?: string | null
   danger?: boolean
@@ -130,6 +131,7 @@ export function LibraryConfirm(props: {
       open
       title={props.title}
       description={props.description}
+      closeLabel={props.closeDialogLabel}
       onCancel={() => { if (!props.busy) props.close() }}
       footer={[
         <Button key="cancel" variant="outline" disabled={props.busy} onClick={() => { if (!props.busy) props.close() }}>{props.cancelLabel}</Button>,

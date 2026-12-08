@@ -33,7 +33,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { ZH_NAME, ZH_DIVISION, EN_DIVISION } from '../names.js'
 import { EXPERT_AVATAR_URLS } from './avatars.js'
 import { ROSTER } from './roster.js'
-import { de, en, es, fr, ja, pt, ru, zh, NS, resolveSummaryTotalKey, type AgencyKey } from './locales.js'
+import { de, en, es, fr, ja, pt, ru, zh, NS, resolveSummaryTotalKey, translateDivision, type AgencyKey } from './locales.js'
 import { TYPERT_REMOTE, type AgencyAgentsEnabledState, type AgencyAgentsPrompt } from './remote.js'
 import { setupSidebarEntry } from './bundle-config.js'
 import { resolveApiUrl } from '../api-base.js'
@@ -482,10 +482,9 @@ export function buildExpertMentionLexicon(
     .map((expert) => active === 'en' ? expert.nameEn : expert.name)
 }
 
-/** 按当前 locale 取 @ 菜单分组标题；未知分区保留原值，便于扩展来源安全降级。 */
-export function inputTriggerSourceName(division: string, active: 'zh' | 'en'): string {
-  const divisions = active === 'en' ? EN_DIVISION : ZH_DIVISION
-  return divisions[division] ?? division
+/** 按当前 locale 取 @ 菜单与设置页分类显示名；优先使用 8 语词典，未知分区安全回退原值。 */
+export function inputTriggerSourceName(division: string, active: 'zh' | 'en', t?: (key: AgencyKey) => string): string {
+  return translateDivision(division, t, active === 'en' ? EN_DIVISION : ZH_DIVISION)
 }
 
 /** 引用所有者必须跨语言稳定，避免草稿中的 chip 在切换界面语言后失去序列化器。 */
@@ -1269,10 +1268,10 @@ export function AgentsButton(props: ButtonProps): React.ReactElement {
       insertError === null ? null : React.createElement('div', { className: 'aag-error', role: 'alert' }, insertError,
         React.createElement('button', { type: 'button', disabled: busy, onClick: () => load() }, props.t('btn.refresh'))),
       'getTeams' in props.remote ? React.createElement(SegmentedControl, {
-        id: 'aag-composer-mode', className: 'aag-discovery-mode', label: teamText(teamLocale, '专家'), value: mode,
+        id: 'aag-composer-mode', className: 'aag-discovery-mode', label: props.t('settings.nav'), value: mode,
         options: [
-          { value: 'experts' as const, label: teamText(teamLocale, '专家') },
-          { value: 'teams' as const, label: teamText(teamLocale, '专家团') },
+          { value: 'experts' as const, label: props.t('settings.nav') },
+          { value: 'teams' as const, label: props.t('tabs.teams') },
         ],
         onChange: (value) => setMode(value === 'teams' ? 'teams' : 'experts'),
       }) : null,
@@ -1768,7 +1767,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
           onChange: setDivision,
           options: [...new Set([...expertDivisionFilterValues(), ...state.experts.map(expert => expert.division)])].map((value) => ({
             value,
-            label: value === '' ? props.t('settings.filter.allCategories') : inputTriggerSourceName(value, props.getActive()),
+            label: value === '' ? props.t('settings.filter.allCategories') : inputTriggerSourceName(value, props.getActive(), props.t),
           })),
         })),
       React.createElement('div', { className: 'aag-field aag-field-status' },
@@ -1806,7 +1805,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
           name: displayName(expert, props.getActive()),
           avatar: React.createElement('img', { className: 'aag-expert-avatar', src: avatar, width: 44, height: 44, loading: 'lazy', decoding: 'async', alt: '' }),
           metadata: React.createElement(React.Fragment, null,
-            React.createElement('span', { className: 'aag-division-pill' }, inputTriggerSourceName(expert.division, props.getActive())),
+            React.createElement('span', { className: 'aag-division-pill' }, inputTriggerSourceName(expert.division, props.getActive(), props.t)),
             expert.conflict ? React.createElement('span', { className: 'aag-custom-badge', title: props.t('custom.nameConflictHint') }, props.t('custom.nameConflict')) : null,
             expert.custom ? React.createElement('span', { className: 'aag-custom-badge' }, props.t('custom.source')) : null
           ),
@@ -1836,7 +1835,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       name: deleting.name, busy: isSaving, error: deleteError, t: props.t, close: () => setDeleting(null), confirm: () => removeExpert(deleting.slug),
     }),
     openPrompt === null ? null : React.createElement(PromptDialog, {
-      value: openPrompt, title: props.t('settings.promptTitle', { name: openPrompt.name }), closeLabel: props.t('settings.promptClose'), returnFocus: openPrompt.returnFocus, onClose: () => setOpenPrompt(null),
+      value: openPrompt, title: props.t('settings.promptTitle', { name: openPrompt.name }), closeLabel: props.t('settings.promptClose'), closeDialogLabel: props.t('modal.close'), returnFocus: openPrompt.returnFocus, onClose: () => setOpenPrompt(null),
     }),
     bulkConfirm === null || state === null ? null : React.createElement(LibraryConfirm, {
       title: props.t(
@@ -1851,6 +1850,7 @@ function ExpertCardsSettings(props: PropsLocale<'agency'> & {
       danger: bulkConfirm.mode === 'disable',
       confirmLabel: props.t('settings.bulk.confirm'),
       cancelLabel: props.t('settings.bulk.cancel'),
+      closeDialogLabel: props.t('modal.close'),
       busy: isSaving,
       error: bulkError,
       close: () => { if (!isSaving) setBulkConfirm(null) },
@@ -1863,7 +1863,6 @@ export function AgencySettingsPanel(props: React.ComponentProps<typeof ExpertCar
   prepareTeamSelection(): (team: ExpertTeam, example?: string) => boolean | Promise<boolean>
 }) {
   const teamLocale = useTeamLocale(props)
-  const tx = (key: string) => teamText(teamLocale, key)
   const [view, setView] = React.useState<'experts' | 'teams'>('experts')
   const [expertSummary, setExpertSummary] = React.useState({ total: 0, enabled: 0 })
   const [teamSummary, setTeamSummary] = React.useState({ total: 0, enabled: 0 })
@@ -1874,11 +1873,11 @@ export function AgencySettingsPanel(props: React.ComponentProps<typeof ExpertCar
     React.createElement('span', { className: 'aag-tab-count aag-tab-enabled-count', 'aria-hidden': true }, props.t('summary.enabledPrefix'), React.createElement('strong', null, enabled)),
   )
   const navigation = React.createElement(SegmentedTabs, {
-    className: 'aag-library-tabs', label: tx('专家库类型'), value: view,
+    className: 'aag-library-tabs', label: props.t('tabs.libraryType'), value: view,
     onChange: (value) => { if (value === 'experts' || value === 'teams') setView(value) },
     items: [
-      { value: 'experts' as const, id: 'aag-library-tab-experts', panelId: 'aag-library-panel-experts', label: tabLabel(expertIcon(), tx('专家'), expertSummary.total, expertSummary.enabled) },
-      { value: 'teams' as const, id: 'aag-library-tab-teams', panelId: 'aag-library-panel-teams', label: tabLabel(teamTabIcon(), tx('专家团'), teamSummary.total, teamSummary.enabled) },
+      { value: 'experts' as const, id: 'aag-library-tab-experts', panelId: 'aag-library-panel-experts', label: tabLabel(expertIcon(), props.t('settings.nav'), expertSummary.total, expertSummary.enabled) },
+      { value: 'teams' as const, id: 'aag-library-tab-teams', panelId: 'aag-library-panel-teams', label: tabLabel(teamTabIcon(), props.t('tabs.teams'), teamSummary.total, teamSummary.enabled) },
     ],
   })
   // 两个名册都保持挂载，切换时不丢失筛选，也不重新等待第一次加载。
@@ -2390,6 +2389,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
         enabledExpertSlugs: new Set(catalog.enabled),
         enabledTeamIds: new Set(teamState(remote as TeamRemote)?.enabledTeams ?? []),
         activeLocale: getActive(),
+        t,
         currentOccurrences: occurrences,
         target,
         inDock: false,
@@ -2438,6 +2438,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
         enabledExpertSlugs: new Set(catalog.enabled),
         enabledTeamIds: new Set(teamState(remote as TeamRemote)?.enabledTeams ?? []),
         activeLocale: getActive(),
+        t,
         currentOccurrences: occurrences,
         target,
         inDock: true,
@@ -2469,7 +2470,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
           const snapshot = cached ?? await refreshTeams(teamRemote)
           if (cached) void refreshTeams(teamRemote).catch((error: unknown) => console.warn('[agency-agents] 专家团刷新失败：', error))
           teamCache = snapshot.teams
-          return teamCache.map(team => localizeTeam(team, locale)).filter(team => snapshot.enabledTeams.includes(team.id) && `${team.name} ${team.description}`.toLowerCase().includes(String(request.query ?? '').toLowerCase())).map(team => ({ name: `${team.name} · ${teamText(locale, '专家团')}`, hint: team.id, section: teamText(locale, '专家团') }))
+          return teamCache.map(team => localizeTeam(team, locale)).filter(team => snapshot.enabledTeams.includes(team.id) && `${team.name} ${team.description}`.toLowerCase().includes(String(request.query ?? '').toLowerCase())).map(team => ({ name: `${team.name} · ${t('tabs.teams')}`, hint: team.id, section: t('tabs.teams') }))
         },
         onPick: pick => {
           const team = teamCache.find(team => team.id === pick.candidate.hint)
@@ -2516,7 +2517,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
               .map((e) => ({
                 name: inputTriggerCandidateName(e, getActive()),
                 hint: e.slug,
-                section: inputTriggerSourceName(div, getActive()),
+                section: inputTriggerSourceName(div, getActive(), t),
               }))
           },
           onPick: (pick) => {
@@ -2557,18 +2558,18 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   }
 
   ctx.effect(() => {
-    let active = getActive()
-    let disposeSources = registerInputTriggerSources(active)
+    let rawLocale = getRawLocaleActive()
+    let disposeSources = registerInputTriggerSources(getActive())
     const unsubscribe = ctx.locale.subscribe(() => {
-      const next = getActive()
-      if (next === active) return
+      const nextRaw = getRawLocaleActive()
+      if (nextRaw === rawLocale) return
 
       disposeSources()
       try {
-        disposeSources = registerInputTriggerSources(next)
-        active = next
+        disposeSources = registerInputTriggerSources(getActive())
+        rawLocale = nextRaw
       } catch (error) {
-        disposeSources = registerInputTriggerSources(active)
+        disposeSources = registerInputTriggerSources(getActive())
         console.error('[agency-agents] @ 菜单分组语言切换失败，已恢复原语言来源：', error)
       }
     })

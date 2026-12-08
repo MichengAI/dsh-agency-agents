@@ -15,6 +15,24 @@ export { zh, en, ja, es, fr, de, ru, pt }
 
 export type AgencyKey = keyof typeof zh
 
+export type AgencyTranslator = (key: AgencyKey, params?: Record<string, string | number>) => string
+
+/**
+ * 优先从 8 语词典翻译标准专家分类名；若词典未覆盖或为未知自定义分类，则安全回退给定映射或原始标识。
+ */
+export function translateDivision(
+  division: string,
+  t: ((key: AgencyKey) => string) | undefined,
+  fallbackLabels: Readonly<Record<string, string>>,
+): string {
+  if (t && Object.hasOwn(fallbackLabels, division)) {
+    const key = `division.${division}` as AgencyKey
+    const translated = t(key)
+    if (translated && translated !== key) return translated
+  }
+  return fallbackLabels[division] ?? division
+}
+
 /**
  * 根据语言与数量解析专家总数统计的国际化词条键（支持俄语等多重复数规则）。
  */

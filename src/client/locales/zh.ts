@@ -138,4 +138,12 @@ export const zh = {
   'summary.total.one': '位专家',
   'summary.total.few': '位专家',
   'summary.total.other': '位专家',
+  'modal.close': '关闭弹窗',
+  'recommend.expertReason': '匹配技能关键词：{keywords}',
+  'recommend.teamReason': '团队目标匹配：{keywords} 等多领域协作',
+  'recommend.teamTag': '团队',
+  'recommend.trigger': '推荐专家',
+  'recommend.triggerTitle': '查看任务匹配的专家与团队推荐',
+  'tabs.libraryType': '专家库类型',
+  'tabs.teams': '专家团',
 } as const

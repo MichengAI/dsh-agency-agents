@@ -1,6 +1,7 @@
 import React from 'react'
 import type { ExpertView } from './catalog.js'
-import type { AgencyKey } from './locales.js'
+import { translateDivision, type AgencyKey } from './locales.js'
+import { EN_DIVISION, ZH_DIVISION } from '../names.js'
 import { Input } from './plugin-ui.js'
 
 interface DiscoveryProps {
@@ -35,8 +36,13 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
       !props.busy && props.experts.length === 0 ? React.createElement('p', { className: 'aag-menu-empty', role: 'status' },
         props.t(props.query.trim() !== '' ? 'discovery.noResults' : 'discovery.empty')) : null,
       props.hasMore ? React.createElement('p', { className: 'aag-menu-empty' }, props.t('discovery.refine')) : null,
-      [...groups.entries()].map(([division, experts]) => React.createElement('div', { key: division },
-        React.createElement('div', { className: 'aag-menu-title' }, props.locale === 'en' ? experts[0].divisionEn : experts[0].divisionZh),
+      [...groups.entries()].map(([division, experts]) => {
+        const fallback = props.locale === 'en' ? experts[0].divisionEn : experts[0].divisionZh
+        const divisionLabel = Object.hasOwn(EN_DIVISION, division)
+          ? translateDivision(division, props.t, props.locale === 'en' ? EN_DIVISION : ZH_DIVISION)
+          : fallback
+        return React.createElement('div', { key: division },
+        React.createElement('div', { className: 'aag-menu-title' }, divisionLabel),
         experts.map(expert => {
           const action = expert.conflict ? props.t('discovery.conflict') : props.enabled.has(expert.slug) ? '' : props.t('discovery.enableSelect')
           return React.createElement('button', {
@@ -49,7 +55,9 @@ export function ExpertDiscovery(props: DiscoveryProps): React.ReactElement {
           }),
           React.createElement('span', { className: 'aag-discovery-name' }, name(expert)),
           action === '' ? null : React.createElement('span', { className: 'aag-discovery-action' }, action))
-        })))))
+        }))
+      })
+    ))
 }
 
 export const DISCOVERY_CSS = `

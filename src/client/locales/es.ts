@@ -140,4 +140,12 @@ export const es: Record<AgencyKey, string> = {
   'summary.total.one': 'experto',
   'summary.total.few': 'expertos',
   'summary.total.other': 'expertos',
+  'modal.close': 'Cerrar diálogo',
+  'recommend.expertReason': 'Coincide con: {keywords}',
+  'recommend.teamReason': 'Objetivo del equipo: {keywords}',
+  'recommend.teamTag': 'Equipo',
+  'recommend.trigger': 'Sugerencias',
+  'recommend.triggerTitle': 'Ver sugerencias de expertos y equipos',
+  'tabs.libraryType': 'Vista del catálogo de especialistas',
+  'tabs.teams': 'Equipos de especialistas',
 }

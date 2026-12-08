@@ -1,7 +1,9 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, it, expect } from 'vitest'
 import { extractTaskKeywords, recommendExpertsForTask } from './recommend-engine.js'
 import { resolveRecommendInputs, buildRecommendMenuItems, RecommendBar } from './client/recommend-bar.js'
+import { ru } from './client/locales.js'
 import type { ExpertSearchable } from './client/index.js'
 import type { ExpertTeam } from './team-contract.js'
 
@@ -259,6 +261,97 @@ describe('recommend-engine 本地极速推荐引擎', () => {
       const menuElement = element!.props.children
       expect(menuElement.props.portal).toBe(true)
       expect(menuElement.props.listClassName).toBe('aag-recommend-menu-list')
+    } finally {
+      ReactInternals.ReactCurrentDispatcher.current = prevDispatcher
+    }
+  })
+
+  it('RecommendBar 与 buildRecommendMenuItems 支持通过 t 渲染 8 语标签、团队徽章与推荐理由', () => {
+    const ruT = (key: keyof typeof ru, params?: Record<string, string | number>): string => {
+      const template = ru[key] ?? String(key)
+      return params ? template.replace(/\{(\w+)\}/gu, (token, name: string) => (
+        Object.hasOwn(params, name) ? String(params[name]) : token
+      )) : template
+    }
+    const mockExperts: ExpertSearchable[] = [
+      {
+        slug: 'security-appsec-engineer',
+        name: '应用安全工程师',
+        nameEn: 'AppSec Engineer',
+        division: 'security',
+        divisionZh: '安全',
+        divisionEn: 'Security',
+        description: '负责安全审计。',
+        descriptionEn: 'Application security testing and audits.',
+      },
+    ]
+    const mockTeams: ExpertTeam[] = [
+      {
+        id: 'team-technical',
+        builtin: true,
+        name: 'Technical Review Team',
+        description: 'Review architecture and security.',
+        goal: 'Security review',
+        tags: ['Security'],
+        deliveryRequirements: 'Risk register',
+        constraints: 'Analyze only',
+        examples: ['Review security'],
+        members: [{ expertSlug: 'security-appsec-engineer', duty: 'Security', instructions: 'Check security' }],
+        coordinatorMode: 'template',
+        coordinatorTemplateId: 'technical',
+        coordinatorTemplateVersion: 1,
+        coordinatorPrompt: '',
+      },
+    ]
+    const candidates = recommendExpertsForTask({
+      draft: 'security team review',
+      experts: mockExperts,
+      teams: mockTeams,
+      enabledExpertSlugs: new Set(['security-appsec-engineer']),
+      enabledTeamIds: new Set(['team-technical']),
+      activeLocale: 'en',
+    })
+    expect(candidates.length).toBe(2)
+    expect(candidates[0].matchedTerms?.length).toBeGreaterThan(0)
+
+    const itemsRu = buildRecommendMenuItems(candidates, 'en', ruT as never)
+    const expertItem = itemsRu.find((item) => item.id === 'security-appsec-engineer')!
+    const teamItem = itemsRu.find((item) => item.id === 'team-technical')!
+    const expertDescHtml = renderToStaticMarkup(expertItem.label)
+    const teamHtml = renderToStaticMarkup(teamItem.label)
+    expect(expertDescHtml).toContain('Совпадение по ключевым словам:')
+    expect(teamHtml).toContain('Команда')
+    expect(teamHtml).toContain('Цель команды:')
+
+    const ReactInternals = (React as any).__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED
+    const prevDispatcher = ReactInternals.ReactCurrentDispatcher.current
+    let stateCall = 0
+    ReactInternals.ReactCurrentDispatcher.current = {
+      useState: (initial: unknown) => {
+        stateCall++
+        if (stateCall === 3) return [candidates, () => {}]
+        return [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => {}]
+      },
+      useRef: (initial: unknown) => ({ current: initial }),
+      useEffect: () => {},
+    }
+    try {
+      const element = RecommendBar({
+        draft: 'security team review',
+        experts: mockExperts,
+        teams: mockTeams,
+        enabledExpertSlugs: new Set(['security-appsec-engineer']),
+        enabledTeamIds: new Set(['team-technical']),
+        activeLocale: 'en',
+        t: ruT as never,
+        onSelect: () => {},
+      })
+      expect(element).not.toBeNull()
+      const menuElement = element!.props.children
+      const anchor = menuElement.props.anchor
+      const anchorHtml = renderToStaticMarkup(anchor)
+      expect(anchorHtml).toContain('Рекомендации')
+      expect(anchorHtml).toContain('Показать рекомендации экспертов и команд')
     } finally {
       ReactInternals.ReactCurrentDispatcher.current = prevDispatcher
     }

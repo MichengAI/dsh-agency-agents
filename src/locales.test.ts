@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { de, en, es, fr, ja, pt, ru, zh, resolveSummaryTotalKey } from './client/locales.js'
+import { de, en, es, fr, ja, pt, ru, zh, resolveSummaryTotalKey, translateDivision, type AgencyKey } from './client/locales.js'
+import { EN_DIVISION } from './names.js'
 
 describe('多语言 i18n 完整性门禁', () => {
   const languages = { zh, en, ja, es, fr, de, ru, pt } as const
@@ -8,7 +9,7 @@ describe('多语言 i18n 完整性门禁', () => {
   const baselineKeys = Object.keys(zh).sort()
 
   it('官方全部 8 门语言完整导出且键集严格一致', () => {
-    expect(baselineKeys.length).toBe(139)
+    expect(baselineKeys.length).toBe(147)
     for (const lang of langKeys) {
       const currentDict = languages[lang]
       const currentKeys = Object.keys(currentDict).sort()
@@ -25,6 +26,8 @@ describe('多语言 i18n 完整性门禁', () => {
       'settings.bulk.enableAll',
       'settings.bulk.enableConfirm',
       'settings.bulk.disableConfirm',
+      'recommend.expertReason',
+      'recommend.teamReason',
     ]
 
     for (const key of placeholderKeys) {
@@ -107,5 +110,14 @@ describe('多语言 i18n 完整性门禁', () => {
     // 中文 (zh): 无复数形态，走 other
     expect(resolveSummaryTotalKey(1, 'zh')).toBe('summary.total.other')
     expect(resolveSummaryTotalKey(331, 'zh')).toBe('summary.total.other')
+  })
+
+  it('translateDivision 使用 8 语词典翻译标准分类，并在缺词典或未知分类时安全回退', () => {
+    const tRu = (key: AgencyKey): string => ru[key]
+    const tJa = (key: AgencyKey): string => ja[key]
+    expect(translateDivision('engineering', tRu, EN_DIVISION)).toBe('Инженерия и разработка')
+    expect(translateDivision('engineering', tJa, EN_DIVISION)).toBe('エンジニアリング')
+    expect(translateDivision('custom', tRu, EN_DIVISION)).toBe('custom')
+    expect(translateDivision('engineering', (key) => key, EN_DIVISION)).toBe('Engineering')
   })
 })
