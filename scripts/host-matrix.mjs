@@ -18,7 +18,6 @@ const TOOLCHAIN_BY_VERSION = {
   '0.2.2-rc.2': { cordis: '4.1.0', schemastery: '3.19.0' },
   '0.2.2-rc.5': { cordis: '4.1.0', schemastery: '3.19.0' },
   '0.2.3-alpha.4': { cordis: '4.2.0-alpha.3', schemastery: '3.20.0-alpha.3' },
-  '0.3.0-alpha.1': { cordis: '4.2.0-alpha.4', schemastery: '3.20.0-alpha.4' },
   '0.3.0-rc.1': { cordis: '4.2.0', schemastery: '3.20.0' },
 };
 
