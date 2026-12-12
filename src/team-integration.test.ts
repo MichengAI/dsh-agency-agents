@@ -1085,7 +1085,7 @@ describe('专家团宿主与远端集成', () => {
       services.set('llm', {
         resolveCallConfig: vi.fn(async (cfg: Record<string, unknown>) => cfg),
       })
-      const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true }, continuable: true, inheritsParentContext: false }
+      const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true }, continuable: true, inheritsParentContext: false } as const
       if (mode === 'native') {
         services.set('agentTeams', {
           isEnabled: () => true,

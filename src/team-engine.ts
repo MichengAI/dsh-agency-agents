@@ -85,12 +85,12 @@ export interface V2SubagentTeamRuntime {
         agent: object;
     }): void;
     getProvider?(name: string): {
-        continuable?: boolean;
+        continuable?: true;
         prepareContinuable?: unknown;
     } | undefined;
 }
 function supportsContinuableProvider(providerInfo: {
-    continuable?: boolean;
+    continuable?: true;
     prepareContinuable?: unknown;
 }): boolean {
     // 0.3.0-alpha.1+ 使用 continuable: true 声明可继续提供方，0.2.x 旧宿主使用 prepareContinuable。
