@@ -37,7 +37,7 @@ function nativeV2() {
     listDescendants: vi.fn(async () => [...descendants]),
     sendMessage: vi.fn(async () => ({})),
     interrupt: vi.fn(),
-    getProvider: vi.fn(() => ({ prepareContinuable: () => ({}) })),
+    getProvider: vi.fn<NonNullable<V2SubagentTeamRuntime['getProvider']>>(() => ({ continuable: true, inheritsParentContext: false })),
   } satisfies V2SubagentTeamRuntime
   const ctx = {
     get: (key: string) => {
@@ -246,6 +246,52 @@ describe('0.2.2-rc.2+ 新版内置 Agent Team 协同适配', () => {
       expect.objectContaining({ action: 'delete' }),
     )
     expect(v2.teamService.updateTask.mock.calls[0][2]).toBeUndefined()
+    clearSubagentRegistryForTest()
+  })
+
+  it('同时兼容 0.3.0+ continuable: true 与旧宿主 prepareContinuable，并拒绝不可继续 provider', async () => {
+    clearSubagentRegistryForTest()
+
+    const v3 = nativeV2()
+    v3.subagents.getProvider.mockReturnValue({ continuable: true, inheritsParentContext: false } as never)
+    const v3Report = await dispatchNativeTeam({
+      ...input(),
+      service: v3.teamService,
+      subagents: v3.subagents,
+      ctx: v3.ctx as never,
+    })
+    expect(v3Report.dispatch.started).toBe(3)
+
+    clearSubagentRegistryForTest()
+    const legacy = nativeV2()
+    legacy.subagents.getProvider.mockReturnValue({ prepareContinuable: () => ({}) })
+    const legacyReport = await dispatchNativeTeam({
+      ...input(),
+      service: legacy.teamService,
+      subagents: legacy.subagents,
+      ctx: legacy.ctx as never,
+    })
+    expect(legacyReport.dispatch.started).toBe(3)
+
+    clearSubagentRegistryForTest()
+    const oneShot = nativeV2()
+    oneShot.subagents.getProvider.mockReturnValue({} as never)
+    await expect(dispatchNativeTeam({
+      ...input(),
+      service: oneShot.teamService,
+      subagents: oneShot.subagents,
+      ctx: oneShot.ctx as never,
+    })).rejects.toThrow(/不支持专家团/)
+
+    const disabledContinuable = nativeV2()
+    disabledContinuable.subagents.getProvider.mockReturnValue({ continuable: false } as never)
+    await expect(dispatchNativeTeam({
+      ...input(),
+      service: disabledContinuable.teamService,
+      subagents: disabledContinuable.subagents,
+      ctx: disabledContinuable.ctx as never,
+    })).rejects.toThrow(/不支持专家团/)
+
     clearSubagentRegistryForTest()
   })
 })

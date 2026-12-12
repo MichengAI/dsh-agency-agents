@@ -1639,8 +1639,8 @@ describe('专家库目标稿样式契约', () => {
 })
 
 describe('@ 菜单分组标题本地化', () => {
-  it("DSH peer 与 engines 开放 0.2.x 宿主代际范围", () => {
-    const range = ">=0.2.2-rc.2 <0.3.0-0";
+  it("DSH peer 与 engines 开放 >=0.2.2-rc.2 <0.4.0-0 宿主支持范围", () => {
+    const range = ">=0.2.2-rc.2 <0.4.0-0";
     expect((PACKAGE_MANIFEST.engines as any)?.dsh).toBe(range);
     const peers = PACKAGE_MANIFEST.peerDependencies;
     expect(peers?.["@deepseek-ai/dsh"]).toBe(range);
@@ -1667,7 +1667,7 @@ describe('@ 菜单分组标题本地化', () => {
     expect(PACKAGE_MANIFEST.packageManager).toBe('pnpm@11.22.0')
   })
 
-  it('DSH 开发依赖固定为 0.2.3-alpha.4', () => {
+  it('DSH 开发依赖固定为 0.3.0-alpha.1', () => {
     // CI 宿主矩阵会把基线改写为目标版本，此时只要求各宿主包版本一致。
     const matrixHost = process.env.DSH_HOST_MATRIX
     const versions = new Set<string>()
@@ -1676,14 +1676,14 @@ describe('@ 菜单分组标题本地化', () => {
         // dsh-error 自 0.2.2-rc.2 才发布，矩阵在更早版本上保留基线值。
         if (name === '@deepseek-ai/dsh-error') continue
         versions.add(version)
-        if (!matrixHost) expect(version).toBe('0.2.3-alpha.4')
+        if (!matrixHost) expect(version).toBe('0.3.0-alpha.1')
       }
     }
     if (matrixHost) {
       expect(versions.size).toBe(1)
       return
     }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.2.3-alpha.4')
+    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.3.0-alpha.1')
   })
 
   it('Cordis 4.2+ 下 root 重构为 Symbol 且直接访问 ctx.root 抛错时仍能正常解析或平稳降级', () => {

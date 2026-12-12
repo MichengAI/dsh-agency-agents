@@ -633,6 +633,16 @@ describe('专家团宿主与远端集成', () => {
 
   it('验证 EXPERT_TOOL_DENY 在真实 dsh-tools 作用域下可成功 restrict 且阻断未知工具', async () => {
     const root = new Context()
+    // 0.3.0+ 的 SessionProjectionRegistry 依赖 sessionData 服务；注入最小兼容桩，同时保持与 0.2.x 的向后兼容。
+    if (!(root as any).sessionData) {
+      root.provide('sessionData' as any, {
+        register: () => Object.assign(() => {}, {
+          then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
+            Promise.resolve({ stateOf: () => undefined, readerFor: () => () => undefined, dispose: async () => {} }).then(res, rej),
+          catch: (rej: (e: unknown) => unknown) => Promise.resolve().catch(rej),
+        }),
+      })
+    }
     await root.plugin(SessionProjectionRegistry as any).await()
     await root.plugin(SystemPrompt, {}).await()
     await root.plugin(ToolRuntime, {}).await()
@@ -1075,7 +1085,7 @@ describe('专家团宿主与远端集成', () => {
       services.set('llm', {
         resolveCallConfig: vi.fn(async (cfg: Record<string, unknown>) => cfg),
       })
-      const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true }, prepareContinuable: () => ({}) }
+      const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true }, continuable: true, inheritsParentContext: false }
       if (mode === 'native') {
         services.set('agentTeams', {
           isEnabled: () => true,

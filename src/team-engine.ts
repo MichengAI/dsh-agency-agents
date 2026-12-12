@@ -85,8 +85,16 @@ export interface V2SubagentTeamRuntime {
         agent: object;
     }): void;
     getProvider?(name: string): {
+        continuable?: boolean;
         prepareContinuable?: unknown;
     } | undefined;
+}
+function supportsContinuableProvider(providerInfo: {
+    continuable?: boolean;
+    prepareContinuable?: unknown;
+}): boolean {
+    // 0.3.0-alpha.1+ 使用 continuable: true 声明可继续提供方，0.2.x 旧宿主使用 prepareContinuable。
+    return providerInfo.continuable === true || providerInfo.prepareContinuable !== undefined;
 }
 const v2TeamMethods = ['isEnabled', 'createTask', 'getTask', 'listTasks', 'updateTask'] as const;
 const v2SubagentMethods = ['startActivation', 'namesOf', 'rootOf', 'listDescendants', 'sendMessage', 'interrupt'] as const;
@@ -201,7 +209,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
         const v2Service = args.service;
         const v2Subagents = args.subagents;
         const providerInfo = typeof v2Subagents.getProvider === 'function' ? v2Subagents.getProvider(args.provider) : undefined;
-        if (providerInfo !== undefined && providerInfo.prepareContinuable === undefined)
+        if (providerInfo !== undefined && !supportsContinuableProvider(providerInfo))
             throw new Error(tx("当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。"));
         const root = v2Subagents.rootOf(args.agent);
         const existingDescendants = await v2Subagents.listDescendants(root.id, args.signal);
