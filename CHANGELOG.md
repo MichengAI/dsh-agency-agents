@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.7] - 2026-12-13
+
+- **Verification baseline moved to DeepSeek Harness `0.3.0-rc.1`**:
+  - **Supported host range unchanged**: every host from `0.2.2-rc.2` upward keeps working exactly as before, and the accepted range still ends just before the `0.4.0` generation;
+  - **Support matrix trimmed to milestone hosts**: compatibility is now verified on `0.2.2-rc.2`, `0.2.2-rc.5`, `0.2.3-alpha.4`, and `0.3.0-rc.1`; the intermediate alpha releases in between are no longer verified separately;
+  - **No behavior changes**: expert summoning, expert teams, the composer quick picker, and your saved settings are untouched.
+
 ## [1.4.6] - 2026-12-12
 
 - **Support for the DeepSeek Harness `0.3.0` generation**:
