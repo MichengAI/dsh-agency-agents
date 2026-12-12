@@ -109,7 +109,7 @@ Real-time expert and expert team suggestions displayed as a native dropdown at t
 - **One-Click Mention & Deduplication**: Click candidate items to insert references directly into the input via host `insertReference`; already referenced experts are automatically filtered out from suggestions, auto-dismissing on outside clicks or empty input;
 - **Dedicated Extension Toggle**: Toggle under **Settings → Plugins** (default off), supporting host volatile hot-reloading and persistence.
 
-> This README describes version 1.4.5. **This is a breaking upgrade: DeepSeek Harness <0.2.2-rc.2 is no longer supported.** Installation on an older host is rejected by the version gate. npm and GitHub Releases determine publication status. See the [changelog](CHANGELOG.md) for the full boundary. Expert and team settings are retained; back up settings before downgrading to 1.0.x.
+> This README describes version 1.4.6. **This is a breaking upgrade: DeepSeek Harness <0.2.2-rc.2 is no longer supported.** Installation on an older host is rejected by the version gate. npm and GitHub Releases determine publication status. See the [changelog](CHANGELOG.md) for the full boundary. Expert and team settings are retained; back up settings before downgrading to 1.0.x.
 ## Screenshots
 
 The screenshots below show the 1.0.0 interface in Chinese. Experts and expert teams share the same settings page.
@@ -160,7 +160,7 @@ DSH `dsh.client.inject` controls browser module loading order. Missing graph ent
 
 ## Installation
 
-Host compatibility: DeepSeek Harness `>=0.2.2-rc.2 <0.4.0-0`, verified across milestone hosts (`0.2.2-rc.2`, `0.2.2-rc.5`, `0.2.3-alpha.4`, and `0.3.0-alpha.1`), and forwards-compatible with subsequent `0.2.x` / `0.3.x` releases without requiring routine plugin version bumps. Legacy versions (<0.2.2-rc.2) and breaking changes in the `0.4.0` generation are rejected by the version gate. Expert and team settings are retained and do not need to be entered again. The host is supplied by your existing CLI or Desktop installation.
+Host compatibility: DeepSeek Harness `>=0.2.2-rc.2 <0.4.0-0`, verified across milestone hosts (`0.2.2-rc.2`, `0.2.2-rc.5`, `0.2.3-alpha.4`, `0.3.0-alpha.1`, and `0.3.0-rc.1`), and forwards-compatible with subsequent `0.2.x` / `0.3.x` releases without requiring routine plugin version bumps. Legacy versions (<0.2.2-rc.2) and breaking changes in the `0.4.0` generation are rejected by the version gate. Expert and team settings are retained and do not need to be entered again. The host is supplied by your existing CLI or Desktop installation.
 
 The installation commands below use the official npm registry.
 

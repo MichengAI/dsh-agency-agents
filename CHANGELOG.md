@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.6] - 2026-12-12
+
+- **Support for the DeepSeek Harness `0.3.0` generation**:
+  - **Keeps working after upgrading the host**: Summoning experts, running expert teams, the composer quick picker, and the settings panel all work on DeepSeek Harness `0.3.0-alpha.1` and `0.3.0-rc.1`, and every host from `0.2.2-rc.2` upward is still supported. The accepted host range now extends to just before the `0.4.0` generation, which stays blocked until it is verified;
+  - **Your settings are preserved**: experts and expert teams you have enabled carry over unchanged, so nothing has to be re-entered;
+  - **Support matrix & documentation**: the host matrix now verifies `0.2.2-rc.2`, `0.2.2-rc.5`, `0.2.3-alpha.4`, `0.3.0-alpha.1`, and `0.3.0-rc.1`, and the multi-language READMEs list the same milestone hosts.
+
 ## [1.4.5] - 2026-12-08
 
 - **Fixed Expert Roster and UI Shell Displaying Chinese in Non-Chinese Host Locales** ([#51](https://github.com/MichengAI/dsh-agency-agents/issues/51)):
