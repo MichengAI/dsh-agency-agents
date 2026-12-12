@@ -7,6 +7,7 @@ export function PromptDialog(props: {
   readonly value: { name: string; prompt: string }
   readonly title: string
   readonly closeLabel: string
+  readonly closeDialogLabel?: string
   readonly returnFocus: HTMLElement
   readonly onClose: () => void
 }): React.ReactElement {
@@ -20,6 +21,7 @@ export function PromptDialog(props: {
   return React.createElement(Modal, {
     open: true,
     title: props.title,
+    closeLabel: props.closeDialogLabel,
     onCancel: close,
     footer: [
       React.createElement(Button, { key: 'close', type: 'primary', autoFocus: true, onClick: close }, props.closeLabel),

@@ -140,4 +140,12 @@ export const ru: Record<AgencyKey, string> = {
   'summary.total.one': 'эксперт',
   'summary.total.few': 'эксперта',
   'summary.total.other': 'экспертов',
+  'modal.close': 'Закрыть окно',
+  'recommend.expertReason': 'Совпадение по ключевым словам: {keywords}',
+  'recommend.teamReason': 'Цель команды: {keywords}',
+  'recommend.teamTag': 'Команда',
+  'recommend.trigger': 'Рекомендации',
+  'recommend.triggerTitle': 'Показать рекомендации экспертов и команд',
+  'tabs.libraryType': 'Вид библиотеки экспертов',
+  'tabs.teams': 'Команды экспертов',
 }

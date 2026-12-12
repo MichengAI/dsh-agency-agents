@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Input, Modal } from './plugin-ui.js'
+import { Input, Modal, documentUiLocale } from './plugin-ui.js'
 import { LibraryCard, LibraryConfirm } from './library-ui.js'
 import { PromptDialog } from './prompt-dialog.js'
 import { TeamDialog } from './team-shared.js'
@@ -236,7 +236,30 @@ test('弹窗右上角的关闭按钮与页脚动作不同名，避免同名二�
     close: () => undefined,
   }))
   assert.equal(nameCount(confirm, '继续编辑'), 1, '× 不应复用取消文案')
-  assert.match(confirm, /aria-label="关闭弹窗"/)
+  assert.match(confirm, /aria-label="Close dialog"/)
+  const originalDocument = (globalThis as any).document
+  try {
+    for (const [lang, expectedLocale, expectedLabel] of [
+      ['zh-CN', 'zh', '关闭弹窗'],
+      ['es', 'en', 'Close dialog'],
+      ['ja', 'en', 'Close dialog'],
+      ['en-US', 'en', 'Close dialog'],
+      ['', 'en', 'Close dialog'],
+    ] as const) {
+      ;(globalThis as any).document = { documentElement: { lang } }
+      expect(documentUiLocale()).toBe(expectedLocale)
+      const localizedConfirm = renderToStaticMarkup(React.createElement(LibraryConfirm, {
+        title: 'Confirm',
+        confirmLabel: 'OK',
+        cancelLabel: 'Cancel',
+        confirm: () => undefined,
+        close: () => undefined,
+      }))
+      assert.match(localizedConfirm, new RegExp(`aria-label="${expectedLabel}"`))
+    }
+  } finally {
+    ;(globalThis as any).document = originalDocument
+  }
   const described = renderToStaticMarkup(React.createElement(LibraryConfirm, {
     title: '删除专家',
     description: '删除后不能恢复。',
@@ -305,4 +328,245 @@ test('输入栏专家按钮真实渲染输出 aria-label，文字收起后仍保
   }))
   assert.match(zhHtml, /<button[^>]*aria-label="专家"[^>]*>.*<span class="aag-btn-label">专家<\/span>/)
   assert.match(enHtml, /<button[^>]*aria-label="Experts"[^>]*>.*<span class="aag-btn-label">Experts<\/span>/)
+})
+
+test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专家名，并使用 8 语分类与界面词条', async () => {
+  const { apply, AgencySettingsPanel, AgentsButton } = await import('./index.js')
+  const { ExpertDiscovery } = await import('./expert-discovery.js')
+  const { CustomExpertEditor } = await import('./custom-editor.js')
+  const { zh, en, ja, es, fr, de, ru, pt } = await import('./locales.js')
+  const dictionaries = { zh, en, ja, es, fr, de, ru, pt } as const
+  const stockExpert = {
+    slug: 'engineering-frontend-developer',
+    name: '前端开发者',
+    nameEn: 'Frontend Developer',
+    description: '中文前端简介',
+    descriptionEn: 'English frontend specialist summary',
+    emoji: '🖥️',
+    division: 'engineering',
+    divisionZh: '工程',
+    divisionEn: 'Engineering',
+    custom: false,
+  }
+
+  for (const [activeLocale, expectedLocale, expectedName, expectedSection, expectedTeamsLabel] of [
+    ['ru', 'en', 'Frontend Developer', 'Инженерия и разработка', 'Команды экспертов'],
+    ['es', 'en', 'Frontend Developer', 'Ingeniería', 'Equipos de especialistas'],
+    ['ja', 'en', 'Frontend Developer', 'エンジニアリング', 'エキスパートチーム'],
+    ['fr', 'en', 'Frontend Developer', 'Ingénierie', 'Équipes d’experts'],
+    ['de', 'en', 'Frontend Developer', 'Ingenieurwesen', 'Expertenteams'],
+    ['pt-BR', 'en', 'Frontend Developer', 'Engenharia', 'Equipes de especialistas'],
+    ['en-US', 'en', 'Frontend Developer', 'Engineering', 'Expert teams'],
+    [undefined, 'en', 'Frontend Developer', 'Engineering', 'Expert teams'],
+    ['zh', 'zh', '前端开发者', '工程', '专家团'],
+    ['zh-CN', 'zh', '前端开发者', '工程', '专家团'],
+  ] as const) {
+    let currentActive: unknown = activeLocale
+    const resolveDict = () => {
+      const raw = typeof currentActive === 'string' ? currentActive.trim().toLowerCase().split('-', 1)[0] : 'en'
+      return dictionaries[(raw in dictionaries ? raw : 'en') as keyof typeof dictionaries]
+    }
+    const sources: Array<{
+      name: string
+      candidates: (session: unknown, req: { query?: string }) => Promise<Array<{ name: string; section: string }>>
+      subscribeLexicon?: (session: unknown, listener: () => void) => () => void
+    }> = []
+    let registeredSettings: ((props: any) => React.ReactElement) | undefined
+    const registeredSlots = new Map<string, (props: any) => React.ReactElement>()
+    const localeListeners = new Set<() => void>()
+    const cleanups: Array<() => void> = []
+    const originalDocument = (globalThis as any).document
+    const originalMutationObserver = (globalThis as any).MutationObserver
+    const originalFetch = (globalThis as any).fetch
+    ;(globalThis as any).MutationObserver = class { observe() {} disconnect() {} }
+    ;(globalThis as any).fetch = async (url: unknown) => ({
+      ok: true,
+      json: async () => (String(url).includes('composer-recommend') ? { enabled: true } : {}),
+    })
+    ;(globalThis as any).document = {
+      head: { appendChild: () => undefined },
+      body: null,
+      documentElement: { lang: typeof activeLocale === 'string' ? activeLocale : '' },
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ dataset: {}, id: '', textContent: '', remove: () => undefined }),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }
+    const remote = {
+      getCatalog: async () => ({ ok: true as const, value: { experts: [stockExpert], enabled: [stockExpert.slug], revision: 1 } }),
+      getEnabled: async () => ({ ok: true as const, value: { enabled: [stockExpert.slug], revision: 1 } }),
+      setEnabled: async () => ({ ok: true as const, value: { enabled: [stockExpert.slug], revision: 1 } }),
+      getPrompt: async () => ({ ok: true as const, value: { prompt: 'persona' } }),
+      getCustomExpert: async () => { throw new Error('unused') },
+      saveCustomExpert: async () => { throw new Error('unused') },
+      deleteCustomExpert: async () => { throw new Error('unused') },
+      getPendingProposal: async () => ({ ok: true as const, value: null }),
+      getLatestProposal: async () => ({ ok: true as const, value: null }),
+      getTeams: async () => ({ ok: true as const, value: { teams: [], enabledTeams: [], revision: 1 } }),
+    }
+    const bindT = () => (key: string) => (resolveDict() as Record<string, string>)[key] ?? key
+    const ctx = {
+      effect(fn: () => void | (() => void)) {
+        const dispose = fn()
+        if (typeof dispose === 'function') cleanups.push(dispose)
+      },
+      get(key: string) {
+        return key === 'remote.agencyAgents' ? remote : undefined
+      },
+      locale: {
+        register: () => () => undefined,
+        bind: bindT,
+        getSnapshot: () => ({ active: currentActive }),
+        subscribe: (listener: () => void) => {
+          localeListeners.add(listener)
+          return () => { localeListeners.delete(listener) }
+        },
+      },
+      remote: {
+        $mount: async () => async () => undefined,
+      },
+      slots: {
+        inject(_name: string, fn: () => () => void) {
+          return fn()
+        },
+        register(options: { name: string }, component: (props: any) => React.ReactElement) {
+          if (options.name === 'settings.section') registeredSettings = component
+          registeredSlots.set(options.name, component)
+          return () => undefined
+        },
+      },
+      inputTriggers: {
+        registerSource(source: { name: string; candidates: (session: unknown, req: { query?: string }) => Promise<Array<{ name: string; section: string }>> }) {
+          sources.push(source)
+          return () => undefined
+        },
+      },
+      sessions: {},
+      conversation: {},
+    }
+
+    let disposeApply: (() => void) | undefined
+    try {
+      disposeApply = await apply(ctx as never)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      const engineeringSource = sources.find((s) => s.name.endsWith(':engineering'))
+      expect(engineeringSource, `missing engineering source for ${String(activeLocale)}`).toBeDefined()
+      const candidates = await engineeringSource!.candidates(null, { query: '' })
+      expect(candidates).toEqual([{ name: expectedName, hint: stockExpert.slug, section: expectedSection }])
+      const teamsSource = sources.find((s) => s.name.endsWith(':teams'))
+      expect(teamsSource).toBeDefined()
+      const teamCandidates = await teamsSource!.candidates(null, { query: '' })
+      expect(teamCandidates).toEqual([])
+
+      const heroRender = registeredSlots.get('conversation.hero.options')
+      const dockRender = registeredSlots.get('conversation.input.dock')
+      expect(heroRender).toBeDefined()
+      expect(dockRender).toBeDefined()
+      const heroEl = heroRender!({ input: { draft: 'frontend', occurrences: [] } })
+      const dockEl = dockRender!({ input: { draft: 'frontend', occurrences: [] }, session: { getSnapshot: () => ({ blank: false }) } })
+      expect(heroEl?.props?.t).toBeTypeOf('function')
+      expect(dockEl?.props?.t).toBeTypeOf('function')
+      expect(heroEl.props.t('recommend.trigger')).toBe(bindT()('recommend.trigger'))
+      expect(dockEl.props.t('recommend.trigger')).toBe(bindT()('recommend.trigger'))
+
+      if (activeLocale === 'ru') {
+        const registerCountBefore = sources.length
+        let lexiconRefreshCount = 0
+        const offLexicon = engineeringSource!.subscribeLexicon?.(null, () => { lexiconRefreshCount += 1 })
+        try {
+          currentActive = 'es'
+          for (const listener of localeListeners) listener()
+          expect(sources.length).toBe(registerCountBefore)
+          expect(lexiconRefreshCount).toBe(0)
+          expect(await engineeringSource!.candidates(null, { query: '' })).toEqual([
+            { name: 'Frontend Developer', hint: stockExpert.slug, section: 'Ingeniería' },
+          ])
+
+          currentActive = 'zh'
+          for (const listener of localeListeners) listener()
+          expect(sources.length).toBe(registerCountBefore)
+          expect(lexiconRefreshCount).toBe(1)
+          expect(await engineeringSource!.candidates(null, { query: '' })).toEqual([
+            { name: '前端开发者', hint: stockExpert.slug, section: '工程' },
+          ])
+        } finally {
+          currentActive = activeLocale
+          offLexicon?.()
+        }
+      }
+      expect(registeredSettings).toBeDefined()
+      const settingsElement = registeredSettings!({ t: bindT() })
+      expect(settingsElement.props.getActive()).toBe(expectedLocale)
+
+      const t = bindT()
+      const settingsHtml = renderToStaticMarkup(React.createElement(AgencySettingsPanel, {
+        ...settingsElement.props,
+        t: t as never,
+      }))
+      expect(settingsHtml).toContain(expectedTeamsLabel)
+
+      const buttonHtml = renderToStaticMarkup(React.createElement(AgentsButton, {
+        remote: remote as never,
+        getActive: settingsElement.props.getActive,
+        t: t as never,
+      }))
+      expect(buttonHtml).toContain(t('settings.nav'))
+
+      const discoveryHtml = renderToStaticMarkup(React.createElement(ExpertDiscovery, {
+        experts: [stockExpert],
+        enabled: new Set([stockExpert.slug]),
+        locale: expectedLocale,
+        t: t as never,
+        query: '',
+        busy: false,
+        hasMore: false,
+        onQuery: () => undefined,
+        onPick: () => undefined,
+        avatarSrc: () => '',
+      }))
+      expect(discoveryHtml).toContain(`class="aag-menu-title">${expectedSection}<`)
+
+      const editorHtml = renderToStaticMarkup(React.createElement(CustomExpertEditor, {
+        expert: { name: '', description: '', division: 'engineering', prompt: '', emoji: '🧩', avatar: 0 },
+        enabled: false,
+        revision: 1,
+        divisions: ['engineering'],
+        remote: remote as never,
+        t: t as never,
+        locale: expectedLocale,
+        onSaved: () => undefined,
+        onClose: () => undefined,
+      }))
+      expect(editorHtml).toContain(expectedSection)
+    } finally {
+      for (const cleanup of cleanups.reverse()) cleanup()
+      disposeApply?.()
+      ;(globalThis as any).document = originalDocument
+      ;(globalThis as any).MutationObserver = originalMutationObserver
+      ;(globalThis as any).fetch = originalFetch
+    }
+  }
+})
+
+test('PromptDialog 与 LibraryConfirm 在传入 closeDialogLabel 时输出 8 语关闭标签', async () => {
+  const { ru } = await import('./locales.js')
+  const confirmHtml = renderToStaticMarkup(React.createElement(LibraryConfirm, {
+    title: 'Подтвердить',
+    confirmLabel: 'OK',
+    cancelLabel: 'Отмена',
+    closeDialogLabel: ru['modal.close'],
+    confirm: () => undefined,
+    close: () => undefined,
+  }))
+  assert.match(confirmHtml, /aria-label="Закрыть окно"/)
+  const promptHtml = renderToStaticMarkup(React.createElement(PromptDialog, {
+    value: { name: 'Эксперт', prompt: 'Текст' },
+    title: 'Промпт',
+    closeLabel: ru['settings.promptClose'],
+    closeDialogLabel: ru['modal.close'],
+    returnFocus: undefined as unknown as HTMLElement,
+    onClose: () => undefined,
+  }))
+  assert.match(promptHtml, /aria-label="Закрыть окно"/)
 })

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.5] - 2026-12-08
+
+- **Fixed Expert Roster and UI Shell Displaying Chinese in Non-Chinese Host Locales** ([#51](https://github.com/MichengAI/dsh-agency-agents/issues/51)):
+  - **English Fallback for Built-in Experts**: Across non-Chinese host languages (English, Japanese, Spanish, French, German, Russian, and Portuguese), all 331 built-in expert names, descriptions, and prompts now fall back to English instead of Chinese, with missing English description metadata filled in;
+  - **Full 8-Locale UI Localization**: Localized settings navigation labels, Experts/Teams library tabs, all 22 division filter options and badges, smart task suggestion bar labels and reasons, `@` mention menu group headings, and modal close controls across all eight supported languages (`zh`, `en`, `ja`, `es`, `fr`, `de`, `ru`, `pt`);
+  - **Locale Terminology Refinements**: Fixed the Spanish Paid Media category label (`Publicidad de pago`) and unified Brazilian Portuguese team terminology (`Equipe` / `Equipes de especialistas`).
+
 ## [1.4.4] - 2026-12-07
 
 - **Verified Compatibility with DeepSeek Harness `0.2.3-alpha.4`**:

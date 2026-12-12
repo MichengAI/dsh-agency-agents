@@ -9,6 +9,7 @@ export interface RecommendCandidate {
   readonly division: string
   readonly reason: string
   readonly score: number
+  readonly matchedTerms?: readonly string[]
   readonly expertSlug?: string
   readonly team?: ExpertTeam
 }
@@ -118,6 +119,7 @@ export function recommendExpertsForTask(options: RecommendOptions): RecommendCan
         division: expert.division,
         reason,
         score,
+        matchedTerms: uniqueMatched,
         expertSlug: expert.slug,
       })
     }
@@ -158,6 +160,7 @@ export function recommendExpertsForTask(options: RecommendOptions): RecommendCan
         division: 'team',
         reason,
         score,
+        matchedTerms: uniqueMatched,
         team,
       })
     }

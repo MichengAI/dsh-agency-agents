@@ -10,6 +10,7 @@ import { EXPERT_AVATAR_URLS } from './avatars.js'
 import type { AgencyLocale } from '../agency-locale.js'
 import { ES_DIVISION, PT_DIVISION } from '../host-locales.js'
 import { EN_DIVISION, ZH_DIVISION } from '../names.js'
+import { translateDivision } from './locales.js'
 
 import { loadEditorReview, continueEditorReview, type EditorReview } from "./editor-review.js";
 
@@ -138,7 +139,10 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
       h(CategorySelect, {
         id: 'aag-custom-division', value: draft.division, disabled: busy, label: props.t('custom.division'),
         onChange: (value: string) => set('division', value),
-        options: props.divisions.map(division => ({ value: division, label: DIVISION_LABELS[props.divisionLocale ?? props.locale][division] ?? division })),
+        options: props.divisions.map(division => ({
+          value: division,
+          label: translateDivision(division, props.t, DIVISION_LABELS[props.divisionLocale ?? props.locale]),
+        })),
       })),
     h('div', { className: 'aag-custom-prompt-head' }, h('label', { htmlFor: 'aag-custom-prompt' }, props.t('custom.prompt')),
       draft.prompt === '' ? h(Button, { disabled: busy, onClick: () => set('prompt', props.t('custom.templateText')) }, props.t('custom.template')) : null),
@@ -156,7 +160,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
             : h(React.Fragment, null,
                 h("p", null, review.expert.name),
                 h("p", null, review.expert.description),
-                h("p", null, props.locale === "zh" ? ZH_DIVISION[review.expert.division] ?? review.expert.division : EN_DIVISION[review.expert.division] ?? review.expert.division),
+                h("p", null, translateDivision(review.expert.division, props.t, DIVISION_LABELS[props.divisionLocale ?? props.locale])),
                 h("img", { src: EXPERT_AVATAR_URLS[review.expert.avatar ?? 0], width: 36, height: 36, alt: props.t("custom.avatar") }),
                 h(Input.TextArea, { readOnly: true, value: review.expert.prompt, "aria-label": props.t("custom.latestContent"), rows: 8 }),
               ),
@@ -168,11 +172,11 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
         ),
       ) : null,
   ),
-  discard ? h(LibraryConfirm, { title: props.t('custom.discardTitle'), description: props.t('custom.discardDesc'), cancelLabel: props.t('custom.keep'), confirmLabel: props.t('custom.discard'), danger: true, close: () => setDiscard(false), confirm: props.onClose }) : null)
+  discard ? h(LibraryConfirm, { title: props.t('custom.discardTitle'), description: props.t('custom.discardDesc'), cancelLabel: props.t('custom.keep'), confirmLabel: props.t('custom.discard'), closeDialogLabel: props.t('modal.close'), danger: true, close: () => setDiscard(false), confirm: props.onClose }) : null)
 }
 
 export function CustomDeleteDialog(props: { name: string; busy: boolean; error: string | null; t: TranslateNS<'agency'>; close(): void; confirm(): void }): React.ReactElement {
-  return h(LibraryConfirm, { title: props.t('custom.deleteTitle'), description: props.t('custom.deleteHint'), busy: props.busy, error: props.error, cancelLabel: props.t('custom.cancel'), confirmLabel: props.t('custom.delete'), danger: true, close: props.close, confirm: props.confirm },
+  return h(LibraryConfirm, { title: props.t('custom.deleteTitle'), description: props.t('custom.deleteHint'), busy: props.busy, error: props.error, cancelLabel: props.t('custom.cancel'), confirmLabel: props.t('custom.delete'), closeDialogLabel: props.t('modal.close'), danger: true, close: props.close, confirm: props.confirm },
     h('p', null, props.name))
 }
 export const CUSTOM_EDITOR_CSS = `

@@ -614,8 +614,8 @@ export const ROSTER: ReadonlyArray<RosterEntry> = [
     "nameEn": "Knowledge Graph Engineer",
     "emoji": "🧠",
     "division": "engineering",
-    "description": "Structures information and capabilities into interconnected nodes (entities) and edges (relationships) — enabling dynamic context navigation, modular competency chaining, lower token costs, and hallucination reduction.",
-    "descriptionEn": ""
+    "description": "将信息与能力建模为相互连接的实体和关系，支持动态上下文导航、模块化能力组合，并降低 token 成本与模型幻觉。",
+    "descriptionEn": "Structures information and capabilities into interconnected nodes (entities) and edges (relationships) — enabling dynamic context navigation, modular competency chaining, lower token costs, and hallucination reduction."
   },
   {
     "slug": "engineering-llm-post-training-engineer",
@@ -1942,8 +1942,8 @@ export const ROSTER: ReadonlyArray<RosterEntry> = [
     "nameEn": "Research Synthesist",
     "emoji": "🔍",
     "division": "research",
-    "description": "Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports",
-    "descriptionEn": ""
+    "description": "开展文献检索、信源评价与证据综合，将分散材料整理为结构清晰、权重诚实的研究结论。",
+    "descriptionEn": "Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports"
   },
   {
     "slug": "resume-tailor",
@@ -2262,8 +2262,8 @@ export const ROSTER: ReadonlyArray<RosterEntry> = [
     "nameEn": "Master Plan Architect",
     "emoji": "🏛️",
     "division": "specialized",
-    "description": "Master planning architect, technical educator, and ruthless plan critic who specializes in deep architectural teaching, Red Teaming / risk critique, and crafting comprehensive Implementation Plans in Markdown with ZERO code execution.",
-    "descriptionEn": ""
+    "description": "负责总体方案规划、技术讲解与风险审查，编写完整、可执行的 Markdown 实施计划，不直接执行代码。",
+    "descriptionEn": "Master planning architect, technical educator, and ruthless plan critic who specializes in deep architectural teaching, Red Teaming / risk critique, and crafting comprehensive Implementation Plans in Markdown with ZERO code execution."
   },
   {
     "slug": "specialized-mcp-builder",

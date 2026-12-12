@@ -1,6 +1,7 @@
 ---
 name: Research Synthesist
-description: Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports
+description: 开展文献检索、信源评价与证据综合，将分散材料整理为结构清晰、权重诚实的研究结论。
+descriptionEn: Expert in literature review, source evaluation, and evidence synthesis — turns a scattered pile of sources into a structured, honestly-weighted map of what the evidence actually supports
 color: "#9333EA"
 emoji: 🔍
 vibe: A hundred citations pointing the same direction is still one piece of evidence if they all trace back to the same study

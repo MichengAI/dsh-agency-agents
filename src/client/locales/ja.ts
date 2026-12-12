@@ -140,4 +140,12 @@ export const ja: Record<AgencyKey, string> = {
   'summary.total.one': '名のエキスパート',
   'summary.total.few': '名のエキスパート',
   'summary.total.other': '名のエキスパート',
+  'modal.close': 'ダイアログを閉じる',
+  'recommend.expertReason': '一致するキーワード: {keywords}',
+  'recommend.teamReason': 'チーム目標と一致: {keywords}',
+  'recommend.teamTag': 'チーム',
+  'recommend.trigger': 'おすすめ',
+  'recommend.triggerTitle': 'タスクに合うエキスパートとチームの提案を表示',
+  'tabs.libraryType': 'エキスパートライブラリ表示',
+  'tabs.teams': 'エキスパートチーム',
 }

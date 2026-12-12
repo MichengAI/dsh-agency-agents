@@ -124,10 +124,10 @@ export function Button({ variant, type, danger, loading, block, size, className,
   }, content)
 }
 
-/** 独立挂载的界面按页面语言选择中英文。 */
+/** 独立挂载的界面按页面语言选择中英文，与宿主约定一致：仅 zh/zh-* 用中文，其余回退英文。 */
 export function documentUiLocale(): 'zh' | 'en' {
-  const lang = typeof document === 'undefined' ? '' : document.documentElement.lang.toLowerCase()
-  return lang.startsWith('en') ? 'en' : 'zh'
+  const lang = typeof document === 'undefined' ? '' : document.documentElement.lang.trim().toLowerCase()
+  return lang === 'zh' || lang.startsWith('zh-') ? 'zh' : 'en'
 }
 
 /** 宿主原语接不住的少量版式。确认框保持宿主 380px，长表单只加宽自己的类。 */

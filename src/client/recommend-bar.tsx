@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Menu, Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { recommendExpertsForTask, type RecommendCandidate } from '../recommend-engine.js'
+import type { AgencyTranslator } from './locales.js'
 import type { ExpertSearchable, ReferenceInsertionTarget } from './index.js'
 import type { ExpertTeam } from '../team-contract.js'
 
@@ -11,6 +12,7 @@ export interface RecommendBarProps {
   readonly enabledExpertSlugs: ReadonlySet<string>
   readonly enabledTeamIds: ReadonlySet<string>
   readonly activeLocale: 'zh' | 'en'
+  readonly t?: AgencyTranslator
   readonly onSelect: (candidate: RecommendCandidate) => void
   readonly currentOccurrences?: readonly string[]
   readonly target?: ReferenceInsertionTarget
@@ -86,28 +88,37 @@ export function resolveRecommendInputs(
 export function buildRecommendMenuItems(
   candidates: readonly RecommendCandidate[],
   activeLocale: 'zh' | 'en',
+  t?: AgencyTranslator,
 ): Array<{ id: string; label: React.ReactElement }> {
   const isZh = activeLocale === 'zh'
-  return candidates.map(cand => ({
-    id: cand.id,
-    label: React.createElement(
-      'span',
-      { className: 'aag-hero-menu-item' },
-      React.createElement(
+  const teamTag = t ? t('recommend.teamTag') : (isZh ? '团队' : 'Team')
+  return candidates.map(cand => {
+    const reason = t && cand.matchedTerms && cand.matchedTerms.length > 0
+      ? t(cand.kind === 'team' ? 'recommend.teamReason' : 'recommend.expertReason', {
+          keywords: cand.matchedTerms.join(isZh ? '、' : ', '),
+        })
+      : cand.reason
+    return {
+      id: cand.id,
+      label: React.createElement(
         'span',
-        { className: 'aag-hero-menu-item-row1' },
-        React.createElement('span', { className: 'aag-hero-menu-item-name' }, cand.name),
-        cand.kind === 'team'
-          ? React.createElement('span', { className: 'aag-hero-menu-item-tag' }, isZh ? '团队' : 'Team')
-          : null,
+        { className: 'aag-hero-menu-item' },
+        React.createElement(
+          'span',
+          { className: 'aag-hero-menu-item-row1' },
+          React.createElement('span', { className: 'aag-hero-menu-item-name' }, cand.name),
+          cand.kind === 'team'
+            ? React.createElement('span', { className: 'aag-hero-menu-item-tag' }, teamTag)
+            : null,
+        ),
+        React.createElement(
+          'span',
+          { className: 'aag-hero-menu-item-desc' },
+          reason,
+        ),
       ),
-      React.createElement(
-        'span',
-        { className: 'aag-hero-menu-item-desc' },
-        cand.reason,
-      ),
-    ),
-  }))
+    }
+  })
 }
 
 /**
@@ -208,10 +219,11 @@ export function RecommendBar(props: RecommendBarProps): React.ReactElement | nul
   if (candidates.length === 0) return null
 
   const isZh = activeLocale === 'zh'
-  const triggerLabel = isZh ? '推荐专家' : 'Suggestions'
+  const triggerLabel = props.t ? props.t('recommend.trigger') : (isZh ? '推荐专家' : 'Suggestions')
+  const triggerTitle = props.t ? props.t('recommend.triggerTitle') : (isZh ? '查看任务匹配的专家与团队推荐' : 'View expert suggestions')
 
   // 5. 映射为宿主原生的两行式 Menu 项
-  const items = buildRecommendMenuItems(candidates, activeLocale)
+  const items = buildRecommendMenuItems(candidates, activeLocale, props.t)
 
   // 6. 锚点按钮（Trigger Chip）：完全对齐宿主原生 Button variant="ghost" size="sm" 规范
   const anchor = React.createElement(
@@ -222,7 +234,7 @@ export function RecommendBar(props: RecommendBarProps): React.ReactElement | nul
       className: 'aag-hero-recommend-seat',
       'aria-haspopup': 'menu',
       'aria-expanded': open,
-      title: isZh ? '查看任务匹配的专家与团队推荐' : 'View expert suggestions',
+      title: triggerTitle,
       onClick: () => {
         setOpen(prev => !prev)
       },
