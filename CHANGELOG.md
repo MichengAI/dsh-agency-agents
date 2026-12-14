@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.8] - 2026-12-15
+
+- **Verified compatibility with DeepSeek Harness `0.3.0-rc.2`**:
+  - **Latest host verified**: expert summoning, expert teams, the composer quick picker, and saved settings all work normally on DeepSeek Harness `0.3.0-rc.2`, with backward compatibility preserved from `0.2.2-rc.2` up to before `0.4.0`;
+  - **Support matrix streamlined**: the verified host matrix now covers `0.2.2-rc.2`, `0.2.2-rc.5`, `0.3.0-rc.1`, and `0.3.0-rc.2`, dropping intermediate alpha builds, with multi-language README compatibility notes updated to match.
+
 ## [1.4.7] - 2026-12-13
 
 - **Verification baseline moved to DeepSeek Harness `0.3.0-rc.1`**:
