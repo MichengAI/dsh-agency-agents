@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const version = process.argv[2];
 if (!/^0\.(?:2|3)\.[0-9]+(?:-(?:rc|alpha)\.[0-9]+)?$/.test(version ?? '')) {
-  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.2 或 0.3.0-rc.2），实际收到：${version}`);
+  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.2 或 0.3.0-rc.3），实际收到：${version}`);
 }
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -19,6 +19,7 @@ const TOOLCHAIN_BY_VERSION = {
   '0.2.2-rc.5': { cordis: '4.1.0', schemastery: '3.19.0' },
   '0.3.0-rc.1': { cordis: '4.2.0', schemastery: '3.20.0' },
   '0.3.0-rc.2': { cordis: '4.2.0', schemastery: '3.20.0' },
+  '0.3.0-rc.3': { cordis: '4.2.1', schemastery: '3.20.1' },
 };
 
 const toolchain = TOOLCHAIN_BY_VERSION[version];

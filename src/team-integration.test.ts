@@ -1115,7 +1115,7 @@ describe('专家团宿主与远端集成', () => {
         systemPrompt: { section: ({ name, text }: { name: string; text: (c: unknown) => string }) => promptSections.set(name, text) },
         tools: {
           register: (tool: ToolDefinition) => tools.set(tool.name, tool),
-          get: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+          get: (name: string) => (name === 'list_subagent_models' ? { name } : tools.get(name)),
         },
         subagents: {
           getProvider: () => spawnProvider,

@@ -437,8 +437,9 @@ function warnUnexpectedToolLookupOnce(
 /**
  * 检查指定工具对当前 `agent` 是否可见。
  * - 先调用 `tools.get`：仅在老宿主显式传入 `toolSet` 时走 3 参签名，避免向 2 参路径传入多余实参；
- * - 若 `toolSet === undefined` 且 `get` 抛错（无 root `ToolRegistryUnavailableError`）或返回 `undefined`（如 PTC 模式仅暴露 `run_code`），
+ * - 仅在无 `tools.get`、`get` 抛出 `ToolRegistryUnavailableError`（无 root 上下文），或 PTC 模式（`toolSet === undefined` 且 `get('run_code', agent)` 有返回）时，
  *   继续通过 `tools.registered` 检查分层注册与 `tools.restrict()` 限制后的可见性；
+ * - 在 `0.3.0-rc.3` `chat` 等按 `Config.allow` 白名单裁剪的原生预设下，`tools.get` 正常返回 `undefined` 且无 `run_code`，禁止回退到未过滤的 `tools.registered`；
  * - 对非 `ToolRegistryUnavailableError` 的意外异常按实例去重输出 warn 诊断日志，避免排障时静默吞错或每步重复刷屏。
  */
 export function isHostToolVisible(
@@ -448,19 +449,25 @@ export function isHostToolVisible(
   toolSet?: unknown,
 ): boolean {
   if (tools === undefined) return false
+  let allowRegisteredFallback = typeof tools.get !== 'function'
   if (typeof tools.get === 'function') {
     try {
       const found = toolSet !== undefined
         ? tools.get(toolName, agent, toolSet)
         : tools.get(toolName, agent)
       if (found !== undefined) return true
+      if (toolSet === undefined && toolName !== 'run_code' && typeof tools.registered === 'function') {
+        allowRegisteredFallback = tools.get('run_code', agent) !== undefined
+      }
     } catch (error) {
-      if (!isToolRegistryUnavailableError(error)) {
+      if (isToolRegistryUnavailableError(error)) {
+        allowRegisteredFallback = true
+      } else {
         warnUnexpectedToolLookupOnce(tools, 'get', toolName, error)
       }
     }
   }
-  if (toolSet === undefined && typeof tools.registered === 'function') {
+  if (allowRegisteredFallback && toolSet === undefined && typeof tools.registered === 'function') {
     try {
       return tools.registered(toolName, agent) !== undefined
     } catch (error) {

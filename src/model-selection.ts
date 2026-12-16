@@ -155,8 +155,13 @@ export function hasRouteDiscoveryTool(
 ): boolean {
   if (agent === undefined || agent === null) return false
   const stepDecls = (toolStep as ToolStepLike | undefined)?.declarations
-  if (Array.isArray(stepDecls) && stepDecls.some(entry => entry?.name === 'list_subagent_models')) {
-    return true
+  if (Array.isArray(stepDecls)) {
+    if (stepDecls.some(entry => entry?.name === 'list_subagent_models')) {
+      return true
+    }
+    if (!stepDecls.some(entry => entry?.name === 'run_code')) {
+      return false
+    }
   }
   try {
     if (hasToolLookupMethod(ctx?.tools)) {

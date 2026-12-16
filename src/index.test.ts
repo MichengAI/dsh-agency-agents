@@ -968,6 +968,68 @@ describe('summon_expert', () => {
     expect(text({ agent: { session: { header: {} } } })).toContain('parent session')
     expect(text({ agent: { session: { header: {} } } })).toContain('summon_experts')
     expect(text({ agent: { session: { header: { parentSession: 'parent' } } } })).toBe('')
+    expect(text({ agent: { session: { header: { origin: 'subagent', parentSession: 'parent' } } } })).toBe('')
+    // 0.3.0-rc.3 rewind 会话带有 archived parentSession 但仍属用户主对话，应保留引导；side 对话及未知 origin 需拦截
+    expect(text({ agent: { session: { header: { origin: 'rewind', parentSession: 'archived-parent' } } } })).toContain('parent session')
+    expect(text({ agent: { session: { header: { origin: 'side', parentSession: 'source-session' } } } })).toBe('')
+    expect(text({ agent: { session: { header: { origin: 'side' } } } })).toBe('')
+  })
+
+  it('0.3.0-rc.3 chat 受限预设下隐藏 agency:experts / agency:teams，且 rewind 可召唤而 side/subagent 被拦截', async () => {
+    const tools: Array<{ name: string; execute: (args: unknown, exec: unknown) => Promise<unknown> }> = []
+    const sections: Array<{ name: string; text: (context: unknown) => string }> = []
+    let presetMode: 'standard' | 'chat' | 'ptc' = 'chat'
+    const ctx = {
+      tools: {
+        register: (tool: (typeof tools)[number]) => tools.push(tool),
+        get: (name: string) => {
+          if (presetMode === 'chat') return name === 'web_search' || name === 'web_fetch' ? { name } : undefined
+          if (presetMode === 'ptc') return name === 'run_code' ? { name } : undefined
+          return { name }
+        },
+        registered: (name: string) => (tools.some(t => t.name === name) ? { name } : undefined),
+      },
+      subagents: { getProvider: () => undefined },
+      systemPrompt: { section: (section: (typeof sections)[number]) => sections.push(section) },
+      settings: alphaSettings(['reviewer']),
+      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
+        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} })
+      },
+      reflect: { provide: () => undefined },
+    } as unknown as Context
+
+    applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
+    const expertsText = sections.find((s) => s.name === 'agency:experts')!.text
+    const teamsText = sections.find((s) => s.name === 'agency:teams')!.text
+    const chatAgent = { session: { header: {} } }
+    const chatStep = { declarations: [{ name: 'web_search' }, { name: 'web_fetch' }] }
+
+    // chat 预设下虽然 tools.registered 仍能读到全局注册表，但不得向模型注入专家/团队调用指令
+    expect(expertsText({ agent: chatAgent, toolStep: chatStep })).toBe('')
+    expect(teamsText({ agent: chatAgent, toolStep: chatStep })).toBe('')
+    expect(expertsText({ agent: chatAgent })).toBe('')
+    expect(teamsText({ agent: chatAgent })).toBe('')
+
+    // ptc 预设（暴露 run_code）且工具已注册时正常渲染
+    presetMode = 'ptc'
+    expect(expertsText({ agent: chatAgent, toolStep: { declarations: [{ name: 'run_code' }] } })).toContain('summon_expert')
+    expect(teamsText({ agent: chatAgent, toolStep: { declarations: [{ name: 'run_code' }] } })).toContain('summon_expert_team')
+
+    // standard 预设下 rewind 会话可读取 agency:experts / agency:teams 并调用 list_expert_teams；side / subagent / 未知 origin 仍被拦截
+    presetMode = 'standard'
+    expect(teamsText({ agent: { session: { header: { origin: 'rewind', parentSession: 'old-id' } } } })).toContain('summon_expert_team')
+    expect(expertsText({ agent: { session: { header: { origin: 'side', parentSession: 'src-id' } } } })).toBe('')
+    expect(teamsText({ agent: { session: { header: { origin: 'side', parentSession: 'src-id' } } } })).toBe('')
+    expect(expertsText({ agent: { session: { header: { origin: 'side' } } } })).toBe('')
+    expect(teamsText({ agent: { session: { header: { origin: 'side' } } } })).toBe('')
+    expect(teamsText({ agent: { session: { header: { origin: 'background' as never, parentSession: 'src-id' } } } })).toBe('')
+
+    const listTeams = tools.find((t) => t.name === 'list_expert_teams')!
+    await expect(listTeams.execute({}, { agent: { session: { header: { origin: 'rewind', parentSession: 'old-id' } } } })).resolves.toHaveProperty('report')
+    await expect(listTeams.execute({}, { agent: { session: { header: { origin: 'side', parentSession: 'src-id' } } } })).rejects.toThrow()
+    await expect(listTeams.execute({}, { agent: { session: { header: { origin: 'side' } } } })).rejects.toThrow()
+    await expect(listTeams.execute({}, { agent: { session: { header: { origin: 'subagent', parentSession: 'parent-id' } } } })).rejects.toThrow()
+    await expect(listTeams.execute({}, { agent: { session: { header: { origin: 'background' as never } } } })).rejects.toThrow()
   })
 
   it('父会话被要求只传简报和路径，不要把带引号的源码写进召唤参数', () => {
@@ -1667,7 +1729,7 @@ describe('@ 菜单分组标题本地化', () => {
     expect(PACKAGE_MANIFEST.packageManager).toBe('pnpm@11.22.0')
   })
 
-  it('DSH 开发依赖固定为 0.3.0-rc.2', () => {
+  it('DSH 开发依赖固定为 0.3.0-rc.3', () => {
     // CI 宿主矩阵会把基线改写为目标版本，此时只要求各宿主包版本一致。
     const matrixHost = process.env.DSH_HOST_MATRIX
     const versions = new Set<string>()
@@ -1676,14 +1738,14 @@ describe('@ 菜单分组标题本地化', () => {
         // dsh-error 自 0.2.2-rc.2 才发布，矩阵在更早版本上保留基线值。
         if (name === '@deepseek-ai/dsh-error') continue
         versions.add(version)
-        if (!matrixHost) expect(version).toBe('0.3.0-rc.2')
+        if (!matrixHost) expect(version).toBe('0.3.0-rc.3')
       }
     }
     if (matrixHost) {
       expect(versions.size).toBe(1)
       return
     }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.3.0-rc.2')
+    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.3.0-rc.3')
   })
 
   it('Cordis 4.2+ 下 root 重构为 Symbol 且直接访问 ctx.root 抛错时仍能正常解析或平稳降级', () => {
@@ -2369,7 +2431,10 @@ describe('summon_experts', () => {
     const ctx = {
       tools: {
         register: () => undefined,
-        get: (name: string) => (name === 'list_subagent_models' && discoveryVisible ? { name } : undefined),
+        get: (name: string) => {
+          if (name === 'summon_expert' || name === 'summon_expert_team') return { name }
+          return name === 'list_subagent_models' && discoveryVisible ? { name } : undefined
+        },
       },
       subagents: { getProvider: () => undefined },
       systemPrompt: { section: (section: (typeof sections)[number]) => sections.push(section) },
@@ -2387,13 +2452,13 @@ describe('summon_experts', () => {
     // DSH 0.2.3-alpha.3+ systemPrompt.assemble 传入 toolStep 时可直接从声明识别
     expect(section.text({
       agent: { session: { header: {} } },
-      toolStep: { declarations: [{ name: 'list_subagent_models' }] },
+      toolStep: { declarations: [{ name: 'summon_expert' }, { name: 'list_subagent_models' }] },
     })).toContain('list_subagent_models')
     const teamsSection = sections.find((s) => s.name === 'agency:teams')!
     expect(teamsSection.text({ agent: { session: { header: {} } } })).not.toContain('list_subagent_models')
     expect(teamsSection.text({
       agent: { session: { header: {} } },
-      toolStep: { declarations: [{ name: 'list_subagent_models' }] },
+      toolStep: { declarations: [{ name: 'summon_expert_team' }, { name: 'list_subagent_models' }] },
     })).toContain('list_subagent_models')
 
     discoveryVisible = true

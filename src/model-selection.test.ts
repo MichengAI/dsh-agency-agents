@@ -454,10 +454,18 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
     // PTC 模式下 get('list_subagent_models') 正常返回 undefined（根只暴露 run_code），须继续检查 registered
     expect(hasRouteDiscoveryTool({
       tools: {
-        get: () => undefined,
+        get: (name: string) => (name === 'run_code' ? { name } : undefined),
         registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
       },
     }, { id: 'a1' })).toBe(true)
+
+    // 0.3.0-rc.3 chat 等受限原生预设（allow: [web_search, web_fetch]）：get 返回 undefined 且无 run_code，禁止回退 registered
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: (name: string) => (name === 'web_search' || name === 'web_fetch' ? { name } : undefined),
+        registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+      },
+    }, { id: 'a1' })).toBe(false)
 
     // 未注册或被 restrict 禁用时，get 与 registered 均返回 undefined
     expect(hasRouteDiscoveryTool({
@@ -500,6 +508,14 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       }
       expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
       expect(hasRouteDiscoveryTool({ tools: failingTools }, { id: 'a1' })).toBe(false)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+
+      const ptcFailingTools = {
+        get: (name: string) => (name === 'run_code' ? { name } : undefined),
+        registered: () => { throw new Error('broken registry') },
+      }
+      expect(hasRouteDiscoveryTool({ tools: ptcFailingTools }, { id: 'a1' })).toBe(false)
+      expect(hasRouteDiscoveryTool({ tools: ptcFailingTools }, { id: 'a1' })).toBe(false)
       expect(warnSpy).toHaveBeenCalledTimes(2)
 
       // 超过 32 种不同异常后只追加一条抑制提示，后续错误不再刷屏

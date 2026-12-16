@@ -131,12 +131,12 @@ describe('0.2.2-rc.2+ 新版内置 Agent Team 协同适配', () => {
       mode: 'subagent',
     })
 
-    // 0.2.3-alpha.3+ PTC 模式（get 返回 undefined）及无 root 抛错时应通过 registered 检测团队控制工具就绪状态
+    // 0.2.3-alpha.3+ PTC 模式（根只暴露 run_code）及无 root 抛错时应通过 registered 检测团队控制工具就绪状态
     v2.setEnabled(true)
     const ptcAgent = {
       ctx: {
         tools: {
-          get: () => undefined,
+          get: (name: string) => (name === 'run_code' ? { name } : undefined),
           registered: (_name: string, scope?: unknown) => (scope === ptcAgent ? {} : undefined),
         },
       },

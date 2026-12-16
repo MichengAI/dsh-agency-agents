@@ -70,11 +70,56 @@ import { TextDecoder } from 'node:util'
 import { ZH_DIVISION, ZH_NAME } from './names.js'
 export { ZH_NAME }
 import { createAgencyLocaleReader, createHostLocaleReader, formatHost, localizedExpertDescription, localizedExpertName, matchDivision, renderExpertList, renderSummonResults, type LocaleId } from './i18n.js'
-import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation } from './settings-compat.js'
+import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation, hasToolLookupMethod, isHostToolVisible, type ToolsLookupLike } from './settings-compat.js'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
 
 export const name = 'agency-agents'
 export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webServer']
+
+const EXPERT_SECTION_TOOLS = ['list_experts', 'summon_expert', 'summon_experts', 'propose_custom_expert', 'propose_expert_team'] as const
+const TEAM_SECTION_TOOLS = ['list_expert_teams', 'get_expert_team', 'summon_expert_team'] as const
+
+type StepPromptContext = {
+  agent?: unknown
+  toolSet?: unknown
+  toolStep?: { declarations?: Array<{ name?: unknown }> }
+}
+
+/**
+ * 判断当前会话是否为禁止再召唤专家/专家团的派生会话：
+ * - DSH 0.3.0+ 中 `rewind` 子会话会写 `parentSession` 指向被归档的源会话，但仍取代原会话作为普通主会话继续交互；
+ *   而 `side`（侧边副会话）、`subagent`（子代理）及其他非 `rewind` 派生会话均不得召唤专家/专家团；
+ * - 显式带有 `origin` 时仅放行 `'rewind'`，拦截 `'side'`、`'subagent'` 及其他未知 `origin`；
+ * - 缺省 `origin` 时回退检查 `parentSession !== undefined`，兼容 0.2.x 宿主与轻量测试夹具。
+ */
+function isDelegatedSession(agent: unknown): boolean {
+  const header = (agent as {
+    session?: { header?: { origin?: unknown; parentSession?: unknown } }
+  } | undefined)?.session?.header
+  if (header?.origin !== undefined) {
+    return header.origin !== 'rewind'
+  }
+  return header?.parentSession !== undefined
+}
+
+/** 判断当前步骤中目标工具组是否至少有一项对模型可见，避免在受限预设（如 0.3.0-rc.3 `chat`）注入不可用工具说明。 */
+function hasVisibleSectionTools(
+  ctx: Context,
+  stepCtx: StepPromptContext,
+  toolNames: readonly string[],
+): boolean {
+  const stepDecls = stepCtx.toolStep?.declarations
+  if (Array.isArray(stepDecls)) {
+    const names = new Set(stepDecls.map(entry => entry?.name).filter((item): item is string => typeof item === 'string'))
+    if (toolNames.some(tool => names.has(tool))) return true
+    if (!names.has('run_code')) return false
+  }
+  const tools = (ctx as unknown as { tools?: ToolsLookupLike }).tools
+    ?? (stepCtx.agent as { ctx?: { tools?: ToolsLookupLike } } | undefined)?.ctx?.tools
+  if (!hasToolLookupMethod(tools)) return true
+  if (stepCtx.agent === undefined || stepCtx.agent === null) return true
+  return toolNames.some(tool => isHostToolVisible(tools, tool, stepCtx.agent, stepCtx.toolSet))
+}
 
 export const DEFAULT_DIVISIONS = [
   'academic',
@@ -1218,14 +1263,7 @@ export function apply(ctx: Context, config: Config): void {
 const requireParent = (exec: ToolRunContext, locale: ReturnType<typeof teamLocale>): void => {
     if (!exec.agent)
         throw new Error(teamText(locale, "专家团只能在主会话中召唤。"));
-    const parent = (exec.agent as unknown as {
-        session?: {
-            header?: {
-                parentSession?: unknown;
-            };
-        };
-    }).session?.header?.parentSession;
-    if (parent !== undefined)
+    if (isDelegatedSession(exec.agent))
         throw new Error(teamText(locale, "专家成员不能继续召唤专家团。"));
 };
 const requireTeam = (snapshot: Parameters<typeof selectTeam>[0], selector: string, locale: ReturnType<typeof teamLocale>) => {
@@ -1543,19 +1581,10 @@ ctx.tools.register(localizeTeamTool(defineTool({ name: 'summon_expert_team', des
     execute: (_args, exec) => openCreationEditor('team', exec),
   }))
 ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
-        const stepCtx = context as {
-            agent?: {
-                session?: {
-                    header?: {
-                        parentSession?: unknown;
-                    };
-                };
-            };
-            toolSet?: unknown;
-            toolStep?: unknown;
-        };
+        const stepCtx = context as StepPromptContext;
         const agent = stepCtx.agent;
-        if (agent?.session?.header?.parentSession !== undefined) return '';
+        if (isDelegatedSession(agent)) return '';
+        if (!hasVisibleSectionTools(ctx, stepCtx, TEAM_SECTION_TOOLS)) return '';
         const locale = teamLocale();
         const modelGuide = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent, stepCtx.toolSet, stepCtx.toolStep)
             ? ' ' + teamText(locale, '如用户明确指定模型、推理强度或省钱/快速模型策略，请先调用 list_subagent_models 查询已授权路线再传入召唤参数；否则省略模型参数以沿用当前会话模型。若无可用授权模型，提示用户到宿主子智能体设置开启并勾选。')
@@ -1568,13 +1597,10 @@ ctx.systemPrompt.section({ name: 'agency:teams', order: 118, text: context => {
     name: 'agency:experts',
     order: 117,
     text: (context) => {
-      const stepCtx = context as {
-        agent?: { session?: { header?: { parentSession?: unknown } } }
-        toolSet?: unknown
-        toolStep?: unknown
-      }
+      const stepCtx = context as StepPromptContext
       const agent = stepCtx.agent
-      if (agent?.session?.header?.parentSession !== undefined) return ''
+      if (isDelegatedSession(agent)) return ''
+      if (!hasVisibleSectionTools(ctx, stepCtx, EXPERT_SECTION_TOOLS)) return ''
       const modelGuidance = hasRouteDiscoveryTool(ctx as unknown as ModelSelectionContext, agent, stepCtx.toolSet, stepCtx.toolStep)
         ? '\nOmit `provider`, `model`, and `reasoning_effort` by default so experts inherit the current conversation model. Only when the user explicitly requests a specific model, reasoning effort, or a cheaper/faster model strategy, call `list_subagent_models` first to inspect authorized routes, then pass them to `summon_expert` or `summon_experts` (if no route is authorized, ask the user to enable and select allowed models in Host subagent settings).'
         : ''
