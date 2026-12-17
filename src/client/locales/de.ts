@@ -3,6 +3,7 @@ import type { AgencyKey } from '../locales.js'
 export const de: Record<AgencyKey, string> = {
   'btn.refresh': 'Aktualisieren',
   'bundle.recommend.desc': 'Schlägt beim Tippen passende Fachexperten und Teams vor (lokale Berechnung ohne Token-Verbrauch).',
+  'bundle.recommend.saveFailed': 'Vorschlagseinstellung konnte nicht gespeichert werden, bitte erneut versuchen',
   'bundle.recommend.title': 'Aufgaben-Vorschläge',
   'bundle.recommend.toggle': 'Aufgaben-Vorschläge aktivieren',
   'bundle.sidebar.desc': 'Dauerhaften Expertenzugang in der linken Seitenleiste anzeigen und in einem 960px-Vollbereich öffnen.',
@@ -92,6 +93,7 @@ export const de: Record<AgencyKey, string> = {
   'division.testing': 'Qualitätssicherung & Tests',
   'entry.location.both': 'Beide Seiten',
   'entry.location.desc': 'Wählen Sie, wo der Zugang angezeigt werden soll (mindestens einer bleibt erhalten).',
+  'entry.location.saveFailed': 'Platzierung konnte nicht gespeichert werden, bitte erneut versuchen',
   'entry.location.settings': 'Nur Einstellungen',
   'entry.location.sidebar': 'Nur Seitenleiste',
   'entry.location.title': 'Platzierung des Zugangs',

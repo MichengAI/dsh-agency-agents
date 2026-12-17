@@ -70,11 +70,12 @@ import { TextDecoder } from 'node:util'
 import { ZH_DIVISION, ZH_NAME } from './names.js'
 export { ZH_NAME }
 import { createAgencyLocaleReader, createHostLocaleReader, formatHost, localizedExpertDescription, localizedExpertName, matchDivision, renderExpertList, renderSummonResults, type LocaleId } from './i18n.js'
-import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation, hasToolLookupMethod, isHostToolVisible, type ToolsLookupLike } from './settings-compat.js'
+import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, hasToolLookupMethod, isHostToolVisible, type ToolsLookupLike } from './settings-compat.js'
+import { DEFAULT_COMPOSER_RECOMMEND, ENTRY_LOCATIONS, type EntryLocation } from './plugin-settings.js'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
 
 export const name = 'agency-agents'
-export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webServer']
+export const inject = ['tools', 'subagents', 'systemPrompt', 'settings']
 
 const EXPERT_SECTION_TOOLS = ['list_experts', 'summon_expert', 'summon_experts', 'propose_custom_expert', 'propose_expert_team'] as const
 const TEAM_SECTION_TOOLS = ['list_expert_teams', 'get_expert_team', 'summon_expert_team'] as const
@@ -294,7 +295,12 @@ export interface Config {
   divisions: string[]
   /** 可选的正整数绝对子代理深度上限；未设置时沿用 provider 的默认行为。 */
   maxDepth?: number
+  /** 入口展示位置：both / sidebar / settings（未配置时默认 both）。 */
+  entryLocation?: EntryLocation
+  /** 兼容历史配置的旧版侧边栏开关。 */
   sidebarEntry?: boolean
+  /** 输入框上方任务智能推荐开关（默认 false）。 */
+  composerRecommend?: boolean
   /** 单条专家召唤任务的 Unicode 码点上限。默认 3000，超出 200–4000 安全区间时会被自动钳制。 */
   summonTaskMaxChars?: number
 }
@@ -333,18 +339,18 @@ const configFields: Record<string, unknown> = {
   // schemastery 没有 .optional()：未调用 .required() 的字段本身即可选，缺省不参与校验
   maxDepth: schema.natural().min(1),
   summonTaskMaxChars: schema.natural().min(SUMMON_TASK_MIN_LIMIT).max(SUMMON_TASK_MAX_LIMIT).default(SUMMON_TASK_MAX_CHARS),
-  entryLocation: schema.string(),
+  entryLocation: schema.union([...ENTRY_LOCATIONS]),
   sidebarEntry: schema.boolean(),
-  composerRecommend: schema.boolean(),
+  composerRecommend: schema.boolean().default(DEFAULT_COMPOSER_RECOMMEND),
 }
 for (const [key, field] of [
   ['enabled', schema.array(schema.string()).default([])],
   ['customExperts', schema.array(schema.any()).default([])],
   ['customTeams', schema.array(schema.any()).default([])],
   ['enabledTeams', schema.array(schema.string()).default([])],
-  ['entryLocation', schema.string()],
+  ['entryLocation', schema.union([...ENTRY_LOCATIONS])],
   ['sidebarEntry', schema.boolean()],
-  ['composerRecommend', schema.boolean()],
+  ['composerRecommend', schema.boolean().default(DEFAULT_COMPOSER_RECOMMEND)],
   ['summonTaskMaxChars', schema.natural().min(SUMMON_TASK_MIN_LIMIT).max(SUMMON_TASK_MAX_LIMIT).default(SUMMON_TASK_MAX_CHARS)],
 ] as Array<readonly [string, z<any>]>) {
   const live = markLiveFields ? liveSchemaField(field) : undefined
@@ -651,63 +657,6 @@ export function resolveExpert<T extends { readonly slug: string; readonly name: 
   throw new Error(formatHost(locale, 'error.expertMissing', { query: String(query) }))
 }
 
-const SETTINGS_API_HEADER = 'x-michengai-client'
-const MAX_SETTINGS_BODY_BYTES = 64 * 1024
-
-function header(request: { headers?: Record<string, string | string[] | undefined> }, name: string): string | undefined {
-  const value = request.headers?.[name]
-  return Array.isArray(value) ? value[0] : value
-}
-
-function validateApiMutation(request: { method?: string; headers?: Record<string, string | string[] | undefined> }): { status: number; error: string } | undefined {
-  const method = (request.method ?? 'GET').toUpperCase()
-  if (method === 'GET' || method === 'HEAD') return undefined
-  const marker = header(request, SETTINGS_API_HEADER)
-  if (marker !== '1') return { status: 403, error: 'forbidden mutation request' }
-  const contentType = header(request, 'content-type')?.split(';', 1)[0]?.trim().toLowerCase()
-  if (contentType !== 'application/json') return { status: 415, error: 'content-type must be application/json' }
-  return undefined
-}
-
-async function readJsonBody(request: { on(event: string, listener: (...args: unknown[]) => void): void; resume?: () => void }): Promise<{ ok: boolean; status?: number; data?: any; error?: string }> {
-  return new Promise((resolvePromise) => {
-    let settled = false
-    const settle = (res: { ok: boolean; status?: number; data?: any; error?: string }) => {
-      if (settled) return
-      settled = true
-      resolvePromise(res)
-    }
-
-    const chunks: Buffer[] = []
-    let received = 0
-
-    request.on('data', (chunk: unknown) => {
-      if (settled) return
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
-      received += buf.length
-      if (received > MAX_SETTINGS_BODY_BYTES) {
-        try { request.resume?.() } catch {}
-        settle({ ok: false, status: 413, error: 'payload too large' })
-        return
-      }
-      chunks.push(buf)
-    })
-
-    request.on('end', () => {
-      if (settled) return
-      try {
-        const raw = Buffer.concat(chunks).toString('utf8')
-        settle({ ok: true, data: raw ? JSON.parse(raw) : {} })
-      } catch {
-        settle({ ok: false, status: 400, error: 'invalid json' })
-      }
-    })
-
-    request.on('error', () => settle({ ok: false, status: 400, error: 'read error' }))
-    request.on('close', () => settle({ ok: false, status: 400, error: 'connection closed' }))
-  })
-}
-
 export function apply(ctx: Context, config: Config): void {
   const maxDepth = normalizeMaxDepth(config.maxDepth)
   const getTaskMaxChars = (): number => normalizeSummonTaskMaxChars(config.summonTaskMaxChars)
@@ -818,131 +767,14 @@ export function apply(ctx: Context, config: Config): void {
   settingsSource = () => readAgencySettings(config, activeLocale())
   retryCleanup()
 
-  const webServer = (ctx as Context & { webServer?: { register?: (route: any) => () => void } }).webServer
-  if (typeof webServer?.register === 'function') {
-    const registerApiRoutes = () => {
-      const checkAuthAndMutation = (request: any, response: any): boolean => {
-        let connection: { requestRejection?: (request: { headers: any }) => 401 | 403 | undefined } | undefined
-        try {
-          connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
-        } catch {
-          connection = undefined
-        }
-        if (typeof connection?.requestRejection === 'function') {
-          const rejection = connection.requestRejection(request)
-          if (rejection !== undefined) {
-            response.writeHead(rejection, { 'content-type': 'application/json; charset=utf-8' })
-            response.end(JSON.stringify({ ok: false, error: rejection === 401 ? '请先登录 DSH / Sign in to DSH first' : '宿主拒绝此请求 / Request forbidden' }))
-            return false
-          }
-        }
-        const mutationError = validateApiMutation(request)
-        if (mutationError !== undefined) {
-          response.writeHead(mutationError.status, { 'content-type': 'application/json; charset=utf-8' })
-          response.end(JSON.stringify({ ok: false, error: mutationError.error }))
-          return false
-        }
-        return true
-      }
-
-      const disposers: Array<() => void> = []
-      disposers.push(webServer.register!({
-        kind: 'exact',
-        path: '/api/michengai/dsh-agency-agents/sidebar-entry',
-        handler: async (request: any, response: any) => {
-          if (!checkAuthAndMutation(request, response)) return
-          if (request.method === 'GET' || request.method === 'HEAD') {
-            const location = getAgencyEntryLocation(settingsSource(), ctx)
-            response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-            response.end(request.method === 'HEAD' ? undefined : JSON.stringify({ ok: true, location, enabled: location !== 'settings' }))
-            return
-          }
-          if (request.method === 'POST') {
-            const bodyRes = await readJsonBody(request)
-            if (!bodyRes.ok || !bodyRes.data) {
-              response.writeHead(bodyRes.status ?? 400, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: false, error: bodyRes.error ?? '请求体不能为空' }))
-              return
-            }
-            try {
-              if (typeof bodyRes.data.location === 'string') {
-                const loc = bodyRes.data.location
-                if (loc !== 'both' && loc !== 'sidebar' && loc !== 'settings') {
-                  response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
-                  response.end(JSON.stringify({ ok: false, error: 'location 必须是 both、sidebar 或 settings' }))
-                  return
-                }
-                const location = await setAgencyEntryLocation(ctx, settingsNamespace, loc)
-                response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-                response.end(JSON.stringify({ ok: true, location, enabled: location !== 'settings' }))
-                return
-              }
-              if (typeof bodyRes.data.enabled === 'boolean') {
-                const location = await setAgencyEntryLocation(ctx, settingsNamespace, bodyRes.data.enabled ? 'both' : 'settings')
-                response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-                response.end(JSON.stringify({ ok: true, location, enabled: location !== 'settings' }))
-                return
-              }
-              response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: false, error: '缺少合法的 location 或 enabled 参数' }))
-            } catch (err) {
-              response.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: false, error: String(err) }))
-            }
-            return
-          }
-          response.writeHead(405, { allow: 'GET, HEAD, POST' })
-          response.end()
-        },
-      }))
-
-      disposers.push(webServer.register!({
-        kind: 'exact',
-        path: '/api/michengai/dsh-agency-agents/composer-recommend',
-        handler: async (request: any, response: any) => {
-          if (!checkAuthAndMutation(request, response)) return
-          if (request.method === 'GET' || request.method === 'HEAD') {
-            response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-            response.end(request.method === 'HEAD' ? undefined : JSON.stringify({
-              ok: true,
-              enabled: settingsSource().composerRecommend === true,
-            }))
-            return
-          }
-          if (request.method === 'POST') {
-            const bodyRes = await readJsonBody(request)
-            if (!bodyRes.ok || !bodyRes.data || typeof bodyRes.data.enabled !== 'boolean') {
-              response.writeHead(bodyRes.status ?? 400, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: false, error: bodyRes.error ?? 'enabled 必须是布尔值' }))
-              return
-            }
-            try {
-              await setAgencyComposerRecommend(ctx, settingsNamespace, bodyRes.data.enabled)
-              response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: true, enabled: bodyRes.data.enabled }))
-            } catch (err) {
-              console.error('[agency-agents] 后端写入 composerRecommend 失败：', err)
-              response.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
-              response.end(JSON.stringify({ ok: false, error: String(err) }))
-            }
-            return
-          }
-          response.writeHead(405, { allow: 'GET, HEAD, POST' })
-          response.end()
-        },
-      }))
-
-      return () => {
-        for (const dispose of disposers) dispose()
-      }
-    }
-    if (typeof ctx.effect === 'function') ctx.effect(registerApiRoutes, 'agency-agents: bundle config routes')
-    else registerApiRoutes()
-  }
-  const settingsApi = ctx.settings as { configure?: (policy: { auto?: boolean }, owner?: unknown) => () => void }
+  // 自有插件设置面板负责配置编辑，通知宿主隐藏自动生成配置页；卸载/重载时等待异步 disposer 清理完成。
+  const settingsApi = ctx.settings as { configure?: (policy: { auto?: boolean }, owner?: unknown) => (() => unknown) | undefined } | undefined
   const fiber = (ctx as { fiber?: object }).fiber
-  if (typeof ctx.effect === 'function' && fiber !== undefined && typeof settingsApi.configure === 'function') {
-    ctx.effect(() => settingsApi.configure!({ auto: false }, fiber), 'agency-agents: settings presentation')
+  if (typeof ctx.effect === 'function' && fiber !== undefined && typeof settingsApi?.configure === 'function') {
+    ctx.effect(() => {
+      const dispose = settingsApi.configure!({ auto: false }, fiber)
+      return () => Promise.resolve(dispose?.()).catch(() => {})
+    }, 'agency-agents: settings presentation')
   }
   if (typeof ctx.effect === 'function') {
     ctx.effect(() => {

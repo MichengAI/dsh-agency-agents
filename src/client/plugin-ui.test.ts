@@ -377,12 +377,7 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
     const cleanups: Array<() => void> = []
     const originalDocument = (globalThis as any).document
     const originalMutationObserver = (globalThis as any).MutationObserver
-    const originalFetch = (globalThis as any).fetch
     ;(globalThis as any).MutationObserver = class { observe() {} disconnect() {} }
-    ;(globalThis as any).fetch = async (url: unknown) => ({
-      ok: true,
-      json: async () => (String(url).includes('composer-recommend') ? { enabled: true } : {}),
-    })
     ;(globalThis as any).document = {
       head: { appendChild: () => undefined },
       body: null,
@@ -406,13 +401,31 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
       getTeams: async () => ({ ok: true as const, value: { teams: [], enabledTeams: [], revision: 1 } }),
     }
     const bindT = () => (key: string) => (resolveDict() as Record<string, string>)[key] ?? key
+    const configForms = {
+      get: () => ({
+        getSnapshot: () => ({
+          status: 'ready',
+          value: { entryLocation: 'both', composerRecommend: true },
+          base: {},
+          user: {},
+          revision: 1,
+          writable: true,
+        }),
+        subscribe: () => () => {},
+        set: async () => true,
+        unset: async () => true,
+        mutate: async () => true,
+      }),
+    }
     const ctx = {
       effect(fn: () => void | (() => void)) {
         const dispose = fn()
         if (typeof dispose === 'function') cleanups.push(dispose)
       },
       get(key: string) {
-        return key === 'remote.agencyAgents' ? remote : undefined
+        if (key === 'remote.agencyAgents') return remote
+        if (key === 'configForms') return configForms
+        return undefined
       },
       locale: {
         register: () => () => undefined,
@@ -544,7 +557,6 @@ test('客户端非 zh 语言（含 ru/es/ja/en-US/未设置）回退为英文专
       disposeApply?.()
       ;(globalThis as any).document = originalDocument
       ;(globalThis as any).MutationObserver = originalMutationObserver
-      ;(globalThis as any).fetch = originalFetch
     }
   }
 })

@@ -36,8 +36,6 @@ import { ROSTER } from './roster.js'
 import { de, en, es, fr, ja, pt, ru, zh, NS, resolveSummaryTotalKey, translateDivision, type AgencyKey } from './locales.js'
 import { TYPERT_REMOTE, type AgencyAgentsEnabledState, type AgencyAgentsPrompt } from './remote.js'
 import { setupSidebarEntry } from './bundle-config.js'
-import { resolveApiUrl } from '../api-base.js'
-export { resolveApiUrl }
 import { DEFAULT_EXPERT_EMOJI, type CustomExpertInput, type CatalogSnapshot } from '../expert-contract.js'
 import { CustomExpertEditor, CustomDeleteDialog, CUSTOM_EDITOR_CSS } from './custom-editor.js'
 import { openGlobalDraftEditor } from './global-draft-dialog.js'
@@ -627,6 +625,7 @@ const BUNDLE_CONFIG_CSS = `
 .aag-bundle-label-box{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
 .aag-bundle-title{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary,#ffffff);line-height:18px}
 .aag-bundle-desc{font-size:12px;color:var(--dsw-alias-label-tertiary,#8c8c8c);line-height:16px}
+.aag-bundle-error{font-size:12px;line-height:16px;color:var(--dsw-alias-state-error-primary,#ef7272);margin-top:2px}
 .aag-main-panel{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px 48px}
 .aag-main-panel>*{width:100%;max-width:960px}
 `
@@ -2145,29 +2144,10 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   const remote = ctx.get('remote.agencyAgents') as AgencyAgentsRemoteApi | undefined
   if (remote === undefined) throw new Error(teamText(getTeamLocale(), 'agency-agents Remote 挂载后不可用'))
 
-  const callApi = async (path: string, options?: RequestInit): Promise<any> => {
-    const url = resolveApiUrl(path)
-    const headers = Object.assign({
-      'x-michengai-client': '1',
-    }, options?.headers)
-    const res = await fetch(url, { ...options, headers, credentials: 'same-origin', cache: 'no-store' })
-    if (!res.ok) {
-      let errText = `HTTP ${res.status}`
-      try {
-        const body = await res.json()
-        if (body?.error) errText = `${errText}: ${body.error}`
-      } catch {}
-      console.error('[agency-agents] API 请求失败：', url, errText)
-      throw new Error(errText)
-    }
-    return res.json()
-  }
-
   let syncSettingsSection: (() => void) | undefined
   let unmountSettingsSection: (() => void) | undefined
 
   const sidebarController = setupSidebarEntry(ctx, {
-    callApi,
     renderPanel: (ownerProps: any) => React.createElement(AgencySettingsPanel, {
       ...ownerProps,
       closeSettings: () => {
@@ -2184,6 +2164,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
       prepareTeamSelection: bindExpertInsertion().prepareTeamSelection,
     }),
     ns: NS,
+    onLocationChange: () => syncSettingsSection?.(),
     injectProps: () => ({
       remote,
       getActive,

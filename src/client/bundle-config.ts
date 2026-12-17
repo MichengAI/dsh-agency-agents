@@ -1,6 +1,16 @@
 import React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import type { EntryLocation } from '../settings-compat.js'
+import type { ConfigForm, ConfigFormSnapshot, ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
+import {
+  AGENCY_SETTINGS_NAMESPACE,
+  COMPOSER_RECOMMEND_FIELD,
+  DEFAULT_COMPOSER_RECOMMEND,
+  DEFAULT_ENTRY_LOCATION,
+  ENTRY_LOCATION_FIELD,
+  normalizeComposerRecommend,
+  resolveEntryLocation,
+  type EntryLocation,
+} from '../plugin-settings.js'
 
 export const BUNDLE_KEY = '@michengai/dsh-agency-agents'
 export const SIDEBAR_PANEL_ID = 'agency-agents'
@@ -26,12 +36,14 @@ export interface AgencyBundleConfigCardProps {
   t: (key: string) => string
   location?: EntryLocation
   onLocationChange?: (location: EntryLocation) => void
+  errorMessage?: string | null
   enabled?: boolean
   onToggle?: (enabled: boolean) => void
   disabled?: boolean
   composerRecommendEnabled?: boolean
   onToggleComposerRecommend?: (enabled: boolean) => void
   composerRecommendDisabled?: boolean
+  composerRecommendErrorMessage?: string | null
 }
 
 export function AgencyBundleConfigCard(props: AgencyBundleConfigCardProps): React.ReactElement {
@@ -39,12 +51,14 @@ export function AgencyBundleConfigCard(props: AgencyBundleConfigCardProps): Reac
     t,
     location: propLocation,
     onLocationChange,
-    enabled = false,
+    errorMessage,
+    enabled = true,
     onToggle,
     disabled = false,
-    composerRecommendEnabled = false,
+    composerRecommendEnabled = DEFAULT_COMPOSER_RECOMMEND,
     onToggleComposerRecommend,
     composerRecommendDisabled = false,
+    composerRecommendErrorMessage,
   } = props
 
   const PrimitiveSwitch = primitives.Switch
@@ -66,6 +80,7 @@ export function AgencyBundleConfigCard(props: AgencyBundleConfigCardProps): Reac
       React.createElement('div', { className: 'aag-bundle-label-box' },
         React.createElement('span', { className: 'aag-bundle-title' }, t('entry.location.title') || t('bundle.sidebar.title')),
         React.createElement('span', { className: 'aag-bundle-desc' }, t('entry.location.desc') || t('bundle.sidebar.desc')),
+        errorMessage ? React.createElement('span', { className: 'aag-bundle-error', role: 'alert' }, errorMessage) : null,
       ),
       PrimitiveSegmented
         ? React.createElement(PrimitiveSegmented, {
@@ -91,6 +106,7 @@ export function AgencyBundleConfigCard(props: AgencyBundleConfigCardProps): Reac
       React.createElement('div', { className: 'aag-bundle-label-box' },
         React.createElement('span', { className: 'aag-bundle-title' }, t('bundle.recommend.title')),
         React.createElement('span', { className: 'aag-bundle-desc' }, t('bundle.recommend.desc')),
+        composerRecommendErrorMessage ? React.createElement('span', { className: 'aag-bundle-error', role: 'alert' }, composerRecommendErrorMessage) : null,
       ),
       PrimitiveSwitch
         ? React.createElement(PrimitiveSwitch, {
@@ -112,42 +128,52 @@ export interface AgencyBundleConfigWrapperProps {
   setSidebar?: (enabled: boolean) => Promise<boolean>
   getComposerRecommendEnabled?: () => boolean
   setComposerRecommend?: (enabled: boolean) => Promise<boolean>
+  isWritable?: () => boolean
   subscribe: (fn: () => void) => () => void
 }
 
 export function AgencyBundleConfigCardWrapper(props: AgencyBundleConfigWrapperProps): React.ReactElement {
   const [location, setLocation] = React.useState<EntryLocation>(props.getLocation)
-  const [composerRecommendEnabled, setComposerRecommendEnabled] = React.useState(props.getComposerRecommendEnabled ? props.getComposerRecommendEnabled() : false)
+  const [composerRecommendEnabled, setComposerRecommendEnabled] = React.useState(props.getComposerRecommendEnabled ? props.getComposerRecommendEnabled() : DEFAULT_COMPOSER_RECOMMEND)
+  const [writable, setWritable] = React.useState<boolean>(() => props.isWritable ? props.isWritable() : true)
   const [savingLocation, setSavingLocation] = React.useState(false)
   const [savingRecommend, setSavingRecommend] = React.useState(false)
+  const [locationError, setLocationError] = React.useState<string | null>(null)
+  const [recommendError, setRecommendError] = React.useState<string | null>(null)
 
-  React.useEffect(() => {
+  const syncFromStore = () => {
     setLocation(props.getLocation())
     if (props.getComposerRecommendEnabled) setComposerRecommendEnabled(props.getComposerRecommendEnabled())
-    return props.subscribe(() => {
-      setLocation(props.getLocation())
-      if (props.getComposerRecommendEnabled) setComposerRecommendEnabled(props.getComposerRecommendEnabled())
-    })
-  }, [props])
+    if (props.isWritable) setWritable(props.isWritable())
+  }
+
+  React.useEffect(() => {
+    syncFromStore()
+    return props.subscribe(syncFromStore)
+  }, [props.subscribe, props.getLocation, props.getComposerRecommendEnabled, props.isWritable])
 
   const onLocationChange = (next: EntryLocation) => {
     setSavingLocation(true)
+    setLocationError(null)
     setLocation(next)
     props.setLocation(next)
       .catch((err) => {
         console.error('[agency-agents] 设置入口展示位置失败：', err)
         setLocation(props.getLocation())
+        setLocationError(props.t('entry.location.saveFailed'))
       })
       .finally(() => setSavingLocation(false))
   }
 
   const onToggleComposerRecommend = props.setComposerRecommend ? (next: boolean) => {
     setSavingRecommend(true)
+    setRecommendError(null)
     setComposerRecommendEnabled(next)
     props.setComposerRecommend!(next)
       .catch((err) => {
         console.error('[agency-agents] 设置任务智能推荐失败：', err)
-        setComposerRecommendEnabled(!next)
+        setComposerRecommendEnabled(props.getComposerRecommendEnabled ? props.getComposerRecommendEnabled() : !next)
+        setRecommendError(props.t('bundle.recommend.saveFailed'))
       })
       .finally(() => setSavingRecommend(false))
   } : undefined
@@ -156,17 +182,20 @@ export function AgencyBundleConfigCardWrapper(props: AgencyBundleConfigWrapperPr
     t: props.t,
     location,
     onLocationChange,
-    disabled: savingLocation,
+    errorMessage: locationError,
+    disabled: savingLocation || !writable,
     composerRecommendEnabled,
     onToggleComposerRecommend,
-    composerRecommendDisabled: savingRecommend,
+    composerRecommendDisabled: savingRecommend || !writable,
+    composerRecommendErrorMessage: recommendError,
   })
 }
 
 export interface SetupSidebarOptions {
-  callApi: (path: string, options?: RequestInit) => Promise<any>
   renderPanel: (ownerProps: any) => React.ReactNode
   ns: string
+  settingsNamespace?: string
+  configForms?: ConfigForms
   injectProps?: (() => Record<string, unknown>) | Record<string, unknown>
   onComposerRecommendChange?: (enabled: boolean) => void
   onLocationChange?: (location: EntryLocation) => void
@@ -182,49 +211,88 @@ export interface SidebarController {
   setEnabled: (next: boolean) => Promise<boolean>
   isComposerRecommendEnabled: () => boolean
   setComposerRecommend: (next: boolean) => Promise<boolean>
+  isWritable: () => boolean
   destroy: () => void
 }
 
+type FormValues = Record<string, unknown>
+
 export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): SidebarController {
-  if (!ctx.locale) {
+  if (!ctx?.locale) {
     return {
-      getLocation: () => 'both',
-      setLocation: async () => 'both',
+      getLocation: () => DEFAULT_ENTRY_LOCATION,
+      setLocation: async () => DEFAULT_ENTRY_LOCATION,
       isSettingsSectionEnabled: () => true,
       onLocationChange: () => () => {},
-      isEnabled: () => false,
+      isEnabled: () => true,
       isSupported: () => false,
-      setEnabled: async () => false,
-      isComposerRecommendEnabled: () => false,
-      setComposerRecommend: async () => false,
+      setEnabled: async () => true,
+      isComposerRecommendEnabled: () => DEFAULT_COMPOSER_RECOMMEND,
+      setComposerRecommend: async () => DEFAULT_COMPOSER_RECOMMEND,
+      isWritable: () => false,
       destroy: () => {},
     }
   }
 
-  const { callApi, renderPanel, ns } = options
-  let entryLocation: EntryLocation = 'settings'
+  const { renderPanel, ns } = options
+  const settingsNamespace = options.settingsNamespace ?? AGENCY_SETTINGS_NAMESPACE
+
+  let disposed = false
+  let entryLocation: EntryLocation = DEFAULT_ENTRY_LOCATION
+  let composerRecommendEnabled = DEFAULT_COMPOSER_RECOMMEND
+  let writable = false
   let sidebarSupported = false
   let mainSupported = false
   let offPanel: (() => void) | null = null
   let offRow: (() => void) | null = null
-  let epoch = 0
   let layoutService: any
+  let activeForms: ConfigForms | undefined
+  let activeForm: ConfigForm<FormValues> | undefined
+  let latestSnapshot: ConfigFormSnapshot<FormValues> | undefined
+  let unsubscribeForm: (() => void) | undefined
+  let disposeConfigFormsInject: (() => void) | undefined
+  let disposeLayoutInject: (() => void) | undefined
+  let offInternalService: (() => void) | undefined
+  let pendingLocationWrites = 0
+  let pendingRecommendWrites = 0
+  const slotDisposers: Array<() => void> = []
   const listeners = new Set<() => void>()
   const locationListeners = new Set<(location: EntryLocation) => void>()
 
   const isSidebarEnabled = () => entryLocation === 'both' || entryLocation === 'sidebar'
   const isSettingsSectionEnabled = () => entryLocation === 'both' || entryLocation === 'settings'
 
-  const notify = () => {
+  const notifyUi = () => {
     for (const listener of listeners) {
       try { listener() } catch {}
     }
+  }
+
+  const notifyLocation = () => {
     for (const listener of locationListeners) {
       try { listener(entryLocation) } catch {}
     }
   }
 
+  const notify = (locationChanged = false) => {
+    notifyUi()
+    if (locationChanged) notifyLocation()
+  }
+
+  const emitLocationChange = (next: EntryLocation) => {
+    if (typeof options.onLocationChange === 'function') {
+      try { options.onLocationChange(next) } catch {}
+    }
+  }
+
+  const emitRecommendChange = (next: boolean) => {
+    if (typeof options.onComposerRecommendChange === 'function') {
+      try { options.onComposerRecommendChange(next) } catch {}
+    }
+  }
+
   const sync = () => {
+    if (disposed || typeof ctx.slots?.register !== 'function') return
     if (isSidebarEnabled()) {
       if (mainSupported && !offPanel) {
         try {
@@ -271,32 +339,102 @@ export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): Sideb
     }
   }
 
-  const setLocation = async (next: EntryLocation): Promise<EntryLocation> => {
-    const currentEpoch = ++epoch
-    const previous = entryLocation
-    entryLocation = next
-    sync()
-    notify()
-    if (typeof options.onLocationChange === 'function') {
-      try { options.onLocationChange(next) } catch {}
+  const adoptSnapshot = (snapshot: ConfigFormSnapshot<FormValues> | undefined) => {
+    if (disposed) return
+    const prevLocation = entryLocation
+    latestSnapshot = snapshot
+    writable = snapshot?.writable === true
+    const value = snapshot?.value
+    if (pendingLocationWrites === 0 && value !== undefined) {
+      const nextLoc = resolveEntryLocation(value as { entryLocation?: unknown; sidebarEntry?: unknown })
+      if (nextLoc !== entryLocation) {
+        entryLocation = nextLoc
+        sync()
+        emitLocationChange(entryLocation)
+      }
     }
-    try {
-      await callApi('/api/michengai/dsh-agency-agents/sidebar-entry', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-michengai-client': '1' },
-        body: JSON.stringify({ location: next }),
+    if (pendingRecommendWrites === 0 && value !== undefined) {
+      const nextRecommend = normalizeComposerRecommend(value[COMPOSER_RECOMMEND_FIELD])
+      if (nextRecommend !== composerRecommendEnabled) {
+        composerRecommendEnabled = nextRecommend
+        emitRecommendChange(composerRecommendEnabled)
+      }
+    }
+    notify(entryLocation !== prevLocation)
+  }
+
+  const detachForm = () => {
+    const hadFormOrWritable = activeForm !== undefined || writable
+    if (unsubscribeForm) {
+      try { unsubscribeForm() } catch {}
+      unsubscribeForm = undefined
+    }
+    activeForm = undefined
+    latestSnapshot = undefined
+    writable = false
+    if (!disposed && hadFormOrWritable) notify(false)
+  }
+
+  const attachConfigForms = (forms: ConfigForms | undefined) => {
+    if (disposed) return
+    if (forms === undefined || typeof forms.get !== 'function') {
+      detachForm()
+      activeForms = undefined
+      return
+    }
+    if (activeForms === forms && activeForm !== undefined) return
+    detachForm()
+    activeForms = forms
+    const form = forms.get<FormValues>(settingsNamespace)
+    if (!form) return
+    activeForm = form
+    if (typeof form.getSnapshot === 'function') {
+      adoptSnapshot(form.getSnapshot())
+    }
+    if (typeof form.subscribe === 'function') {
+      unsubscribeForm = form.subscribe(() => {
+        adoptSnapshot(form.getSnapshot())
       })
+    }
+  }
+
+  const setLocation = async (next: EntryLocation): Promise<EntryLocation> => {
+    if (next !== 'both' && next !== 'sidebar' && next !== 'settings') {
+      throw new TypeError("location must be one of 'both', 'sidebar', or 'settings'")
+    }
+    if (!writable || typeof activeForm?.set !== 'function') {
+      throw new Error('settings form unavailable or read-only')
+    }
+    const previous = entryLocation
+    pendingLocationWrites += 1
+    try {
+      entryLocation = next
+      sync()
+      notify(next !== previous)
+      emitLocationChange(next)
+      const accepted = await activeForm.set(ENTRY_LOCATION_FIELD, next)
+      if (!accepted) {
+        throw new Error('settings form rejected entryLocation update')
+      }
       return next
     } catch (err) {
-      if (currentEpoch === epoch) {
-        entryLocation = previous
+      const beforeRollback = entryLocation
+      const restored = pendingLocationWrites === 1 && latestSnapshot?.value
+        ? resolveEntryLocation(latestSnapshot.value as { entryLocation?: unknown; sidebarEntry?: unknown })
+        : previous
+      entryLocation = restored
+      try {
         sync()
-        notify()
-        if (typeof options.onLocationChange === 'function') {
-          try { options.onLocationChange(previous) } catch {}
-        }
+        emitLocationChange(restored)
+      } finally {
+        notify(restored !== beforeRollback)
       }
       throw err
+    } finally {
+      pendingLocationWrites = Math.max(0, pendingLocationWrites - 1)
+      if (pendingLocationWrites === 0 && latestSnapshot !== undefined) {
+        adoptSnapshot(latestSnapshot)
+      }
     }
   }
 
@@ -305,78 +443,82 @@ export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): Sideb
     return isSidebarEnabled()
   }
 
-  let composerRecommendEnabled = false
-  let recommendEpoch = 0
-
   const setComposerRecommend = async (next: boolean): Promise<boolean> => {
-    const currentEpoch = ++recommendEpoch
-    composerRecommendEnabled = next
-    notify()
-    if (typeof options.onComposerRecommendChange === 'function') {
-      try { options.onComposerRecommendChange(next) } catch {}
+    if (!writable || typeof activeForm?.set !== 'function') {
+      throw new Error('settings form unavailable or read-only')
     }
+    const previous = composerRecommendEnabled
+    pendingRecommendWrites += 1
     try {
-      await callApi('/api/michengai/dsh-agency-agents/composer-recommend', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-michengai-client': '1' },
-        body: JSON.stringify({ enabled: next }),
-      })
-      if (currentEpoch === recommendEpoch && typeof options.onComposerRecommendChange === 'function') {
-        options.onComposerRecommendChange(next)
+      composerRecommendEnabled = next
+      notify()
+      emitRecommendChange(next)
+      const accepted = await activeForm.set(COMPOSER_RECOMMEND_FIELD, next)
+      if (!accepted) {
+        throw new Error('settings form rejected composerRecommend update')
       }
       return next
     } catch (err) {
-      console.error('[agency-agents] 调用 composer-recommend 接口失败：', err)
-      if (currentEpoch === recommendEpoch) {
-        composerRecommendEnabled = !next
+      console.error('[agency-agents] 保存 composerRecommend 设置失败：', err)
+      const restored = pendingRecommendWrites === 1 && latestSnapshot?.value
+        ? normalizeComposerRecommend(latestSnapshot.value[COMPOSER_RECOMMEND_FIELD])
+        : previous
+      composerRecommendEnabled = restored
+      try {
+        emitRecommendChange(restored)
+      } finally {
         notify()
-        if (typeof options.onComposerRecommendChange === 'function') {
-          try { options.onComposerRecommendChange(!next) } catch {}
-        }
       }
       throw err
+    } finally {
+      pendingRecommendWrites = Math.max(0, pendingRecommendWrites - 1)
+      if (pendingRecommendWrites === 0 && latestSnapshot !== undefined) {
+        adoptSnapshot(latestSnapshot)
+      }
     }
   }
 
-  const loadEpoch = epoch
-  callApi('/api/michengai/dsh-agency-agents/sidebar-entry')
-    .then((res: any) => {
-      if (epoch === loadEpoch && res) {
-        if (res.location === 'both' || res.location === 'sidebar' || res.location === 'settings') {
-          entryLocation = res.location
-        } else if (typeof res.enabled === 'boolean') {
-          entryLocation = res.enabled ? 'both' : 'settings'
-        }
-        sync()
-        notify()
-        if (typeof options.onLocationChange === 'function') {
-          try { options.onLocationChange(entryLocation) } catch {}
-        }
-      }
-    })
-    .catch(() => {})
-
-  const loadRecommendEpoch = recommendEpoch
-  callApi('/api/michengai/dsh-agency-agents/composer-recommend')
-    .then((res: any) => {
-      if (recommendEpoch === loadRecommendEpoch && res && typeof res.enabled === 'boolean') {
-        composerRecommendEnabled = res.enabled
-        notify()
-        if (typeof options.onComposerRecommendChange === 'function') {
-          try { options.onComposerRecommendChange(res.enabled) } catch {}
-        }
-      }
-    })
-    .catch(() => {})
+  if (options.configForms) {
+    attachConfigForms(options.configForms)
+  } else {
+    try {
+      const currentForms = typeof ctx.get === 'function' ? ctx.get('configForms') : ctx.configForms
+      attachConfigForms(currentForms)
+    } catch {}
+    if (typeof (ctx as any).inject === 'function') {
+      try {
+        const res = (ctx as any).inject(['configForms'], (scoped: any) => {
+          attachConfigForms(scoped?.configForms)
+          return () => detachForm()
+        })
+        if (typeof res?.dispose === 'function') disposeConfigFormsInject = () => res.dispose()
+      } catch {}
+    }
+    if (!disposeConfigFormsInject && typeof ctx.on === 'function') {
+      try {
+        const off = ctx.on('internal/service', (serviceName: unknown) => {
+          if (serviceName !== 'configForms') return
+          try {
+            const currentForms = typeof ctx.get === 'function' ? ctx.get('configForms') : ctx.configForms
+            attachConfigForms(currentForms)
+          } catch {}
+        })
+        if (typeof off === 'function') offInternalService = off
+      } catch {}
+    }
+  }
 
   if (typeof (ctx as any).inject === 'function') {
-    (ctx as any).inject(['layout'], (scoped: any) => {
-      layoutService = scoped.layout
-    })
+    try {
+      const res = (ctx as any).inject(['layout'], (scoped: any) => {
+        layoutService = scoped?.layout
+      })
+      if (typeof res?.dispose === 'function') disposeLayoutInject = () => res.dispose()
+    } catch {}
   }
 
   if (typeof ctx.slots?.inject === 'function') {
-    ctx.slots.inject('main', () => {
+    const offMainInject = ctx.slots.inject('main', () => {
       mainSupported = true
       sync()
       return () => {
@@ -387,7 +529,9 @@ export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): Sideb
         }
       }
     })
-    ctx.slots.inject('sidebar.panellist', () => {
+    if (typeof offMainInject === 'function') slotDisposers.push(offMainInject)
+
+    const offSidebarInject = ctx.slots.inject('sidebar.panellist', () => {
       sidebarSupported = true
       sync()
       return () => {
@@ -398,33 +542,39 @@ export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): Sideb
         }
       }
     })
+    if (typeof offSidebarInject === 'function') slotDisposers.push(offSidebarInject)
   } else {
     mainSupported = true
     sidebarSupported = true
+    sync()
   }
 
-  ctx.slots.inject('plugins.bundle.config', () => {
-    return ctx.slots.register({
-      name: 'plugins.bundle.config',
-      key: BUNDLE_KEY,
-      locale: ns,
-    }, (ownerProps: any) => {
-      if (ownerProps && ownerProps.view === 'summary') return null
-      return React.createElement(AgencyBundleConfigCardWrapper, {
-        t: ctx.locale.bind(ns),
-        getLocation: () => entryLocation,
-        setLocation,
-        getEnabled: () => isSidebarEnabled(),
-        setSidebar: setEnabled,
-        getComposerRecommendEnabled: () => composerRecommendEnabled,
-        setComposerRecommend,
-        subscribe: (fn: () => void) => {
-          listeners.add(fn)
-          return () => { listeners.delete(fn) }
-        },
+  if (typeof ctx.slots?.inject === 'function') {
+    const offBundleInject = ctx.slots.inject('plugins.bundle.config', () => {
+      return ctx.slots.register({
+        name: 'plugins.bundle.config',
+        key: BUNDLE_KEY,
+        locale: ns,
+      }, (ownerProps: any) => {
+        if (ownerProps && ownerProps.view === 'summary') return null
+        return React.createElement(AgencyBundleConfigCardWrapper, {
+          t: ctx.locale.bind(ns),
+          getLocation: () => entryLocation,
+          setLocation,
+          getEnabled: () => isSidebarEnabled(),
+          setSidebar: setEnabled,
+          getComposerRecommendEnabled: () => composerRecommendEnabled,
+          setComposerRecommend,
+          isWritable: () => writable,
+          subscribe: (fn: () => void) => {
+            listeners.add(fn)
+            return () => { listeners.delete(fn) }
+          },
+        })
       })
     })
-  })
+    if (typeof offBundleInject === 'function') slotDisposers.push(offBundleInject)
+  }
 
   return {
     getLocation: () => entryLocation,
@@ -439,8 +589,28 @@ export function setupSidebarEntry(ctx: any, options: SetupSidebarOptions): Sideb
     setEnabled,
     isComposerRecommendEnabled: () => composerRecommendEnabled,
     setComposerRecommend,
+    isWritable: () => writable,
     destroy: () => {
+      disposed = true
+      detachForm()
+      activeForms = undefined
+      if (offInternalService) {
+        try { offInternalService() } catch {}
+        offInternalService = undefined
+      }
+      if (disposeConfigFormsInject) {
+        try { disposeConfigFormsInject() } catch {}
+        disposeConfigFormsInject = undefined
+      }
+      if (disposeLayoutInject) {
+        try { disposeLayoutInject() } catch {}
+        disposeLayoutInject = undefined
+      }
+      for (const dispose of slotDisposers.splice(0).reverse()) {
+        try { dispose() } catch {}
+      }
       listeners.clear()
+      locationListeners.clear()
       sidebarSupported = false
       mainSupported = false
       if (offRow) {

@@ -5,6 +5,7 @@ import schema from '@deepseek-ai/schemastery'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { z } from 'zod'
 import { CUSTOM_EXPERT_LIMIT, CUSTOM_EXPERT_SLUG, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.js'
+import { DEFAULT_COMPOSER_RECOMMEND, ENTRY_LOCATIONS, type EntryLocation } from './plugin-settings.js'
 import { ZH_DIVISION } from './names.js'
 
 export const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
@@ -13,7 +14,7 @@ export interface AgencySettings {
   customExperts?: CustomExpert[]
   customTeams?: ExpertTeam[]
   enabledTeams?: string[]
-  entryLocation?: 'both' | 'sidebar' | 'settings'
+  entryLocation?: EntryLocation
   sidebarEntry?: boolean
   composerRecommend?: boolean
 }
@@ -24,9 +25,9 @@ export const agencySettingsSchema: schema<Record<string, unknown>> = schema.obje
   customExperts: schema.array(schema.any()).default([]),
   customTeams: schema.array(schema.any()).default([]),
   enabledTeams: schema.array(schema.string()).default([]),
-  entryLocation: schema.string(),
+  entryLocation: schema.union([...ENTRY_LOCATIONS]),
   sidebarEntry: schema.boolean(),
-  composerRecommend: schema.boolean().default(false),
+  composerRecommend: schema.boolean().default(DEFAULT_COMPOSER_RECOMMEND),
 })
 
 export function validateAgencySettings(value: AgencySettings, locale: 'zh' | 'en' = 'zh'): void {

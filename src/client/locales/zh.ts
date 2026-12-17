@@ -1,6 +1,7 @@
 export const zh = {
   'btn.refresh': '刷新',
   'bundle.recommend.desc': '输入任务草稿时，在输入框正上方推荐匹配的专家和专家团（本地零 Token 计算）。',
+  'bundle.recommend.saveFailed': '保存推荐开关失败，请重试',
   'bundle.recommend.title': '任务智能推荐',
   'bundle.recommend.toggle': '开启任务智能推荐',
   'bundle.sidebar.desc': '在宿主左侧导航栏显示专家团队常驻入口，并在主工作区以 960px 完整面板展开。',
@@ -90,6 +91,7 @@ export const zh = {
   'division.testing': '测试',
   'entry.location.both': '两边显示',
   'entry.location.desc': '选择智能体专家入口的展示位置（至少保留一处，防止无法打开面板）。',
+  'entry.location.saveFailed': '保存入口展示位置失败，请重试',
   'entry.location.settings': '仅设置',
   'entry.location.sidebar': '仅侧边栏',
   'entry.location.title': '入口展示位置',

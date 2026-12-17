@@ -69,8 +69,8 @@ describe('Config', () => {
     expect(resolved.divisions).toContain('research')
   })
 
-  it('宿主插件声明 settings 依赖，避免工具读取 locale 时被 Cordis 拒绝', () => {
-    expect(inject).toEqual(['tools', 'subagents', 'systemPrompt', 'settings', 'webServer'])
+  it('宿主插件声明 settings 依赖，且不再依赖 webServer', () => {
+    expect(inject).toEqual(['tools', 'subagents', 'systemPrompt', 'settings'])
   })
 
   it('客户端声明会话与会话输入服务，允许工具栏在 session slot 内插入引用', () => {

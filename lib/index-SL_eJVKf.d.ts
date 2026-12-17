@@ -9,6 +9,10 @@ declare const ZH_NAME: Readonly<Record<string, string>>;
 /** Legacy EN/ZH consumer contract. New host workflows use AgencyLocale. */
 type LocaleId = 'zh' | 'en';
 //#endregion
+//#region src/plugin-settings.d.ts
+declare const ENTRY_LOCATIONS: readonly ["both", "sidebar", "settings"];
+type EntryLocation = (typeof ENTRY_LOCATIONS)[number];
+//#endregion
 //#region src/index.d.ts
 declare const name = "agency-agents";
 declare const inject: string[];
@@ -68,7 +72,12 @@ interface Config {
   divisions: string[];
   /** 可选的正整数绝对子代理深度上限；未设置时沿用 provider 的默认行为。 */
   maxDepth?: number;
+  /** 入口展示位置：both / sidebar / settings（未配置时默认 both）。 */
+  entryLocation?: EntryLocation;
+  /** 兼容历史配置的旧版侧边栏开关。 */
   sidebarEntry?: boolean;
+  /** 输入框上方任务智能推荐开关（默认 false）。 */
+  composerRecommend?: boolean;
   /** 单条专家召唤任务的 Unicode 码点上限。默认 3000，超出 200–4000 安全区间时会被自动钳制。 */
   summonTaskMaxChars?: number;
 }

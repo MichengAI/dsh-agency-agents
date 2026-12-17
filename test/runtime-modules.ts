@@ -5,6 +5,14 @@ export function createRoot(): { render(node: React.ReactNode): void } {
   return { render: () => {} }
 }
 
+function StubIcon({ size = 16 }: { size?: number }) {
+  return React.createElement('svg', { width: size, height: size, viewBox: '0 0 16 16', 'aria-hidden': 'true' })
+}
+
+export const IconListPenOutlineMedium = StubIcon
+export const IconListPenOutlineRegular = StubIcon
+export const IconEditOutlineRegular = StubIcon
+
 export function SegmentedTabs({ items, value, onChange, label, className }: any) {
   return React.createElement('div', { role: 'tablist', 'aria-label': label, className },
     items?.map((item: any) => React.createElement('button', {

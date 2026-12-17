@@ -3,6 +3,7 @@ import type { AgencyKey } from '../locales.js'
 export const fr: Record<AgencyKey, string> = {
   'btn.refresh': 'Actualiser',
   'bundle.recommend.desc': 'Suggère des experts et des équipes adaptés au-dessus du champ lors de la saisie (calcul local avec zéro token).',
+  'bundle.recommend.saveFailed': 'Échec de l’enregistrement des suggestions, veuillez réessayer',
   'bundle.recommend.title': 'Suggestions intelligentes de tâches',
   'bundle.recommend.toggle': 'Activer les suggestions de tâches',
   'bundle.sidebar.desc': 'Affiche une entrée permanente dans la barre latérale gauche et s’ouvre en plein panneau de 960px.',
@@ -92,6 +93,7 @@ export const fr: Record<AgencyKey, string> = {
   'division.testing': 'Tests et QA',
   'entry.location.both': 'Les deux',
   'entry.location.desc': 'Choisissez où afficher l’entrée (au moins une est conservée pour garantir l’accès).',
+  'entry.location.saveFailed': 'Échec de l’enregistrement de l’emplacement, veuillez réessayer',
   'entry.location.settings': 'Paramètres uniquement',
   'entry.location.sidebar': 'Barre latérale uniquement',
   'entry.location.title': 'Emplacement de l’entrée',

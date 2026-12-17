@@ -1,10 +1,11 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { createRequire } from 'node:module'
-import { existsSync, realpathSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { validateAgencySettings, type AgencySettings } from './expert-library.js'
+import { normalizeComposerRecommend, resolveEntryLocation, type EntryLocation } from './plugin-settings.js'
 
 /** 0.2.x 的命名空间就是校验过的字符串，不再调用已删除的 settingsNamespace()。 */
 export function settingsNamespaceCompat(value: string): SettingsNamespace {
@@ -127,9 +128,7 @@ export function readAgencySettings(config: object, locale: 'zh' | 'en' = 'zh'): 
   const rawLocation = unwrapLive(record.entryLocation)
   const rawSidebar = unwrapLive(record.sidebarEntry)
   const rawRecommend = unwrapLive(record.composerRecommend)
-  const location = (rawLocation === 'both' || rawLocation === 'sidebar' || rawLocation === 'settings')
-    ? rawLocation
-    : (rawSidebar === true ? 'both' : 'settings')
+  const location = resolveEntryLocation({ entryLocation: rawLocation, sidebarEntry: rawSidebar })
   const value: AgencySettings = {
     enabled: stringList(unwrapLive(record.enabled)),
     customExperts: objectList(unwrapLive(record.customExperts)) as AgencySettings['customExperts'],
@@ -137,7 +136,7 @@ export function readAgencySettings(config: object, locale: 'zh' | 'en' = 'zh'): 
     enabledTeams: stringList(unwrapLive(record.enabledTeams)),
     entryLocation: location,
     sidebarEntry: typeof rawSidebar === 'boolean' ? rawSidebar : (location !== 'settings'),
-    composerRecommend: typeof rawRecommend === 'boolean' ? rawRecommend : undefined,
+    composerRecommend: rawRecommend === undefined ? undefined : normalizeComposerRecommend(rawRecommend),
   }
   validateAgencySettings(value, locale)
   try {
@@ -281,111 +280,13 @@ export async function recoverImportedAgencySettings(
   })
 }
 
-export type EntryLocation = 'both' | 'sidebar' | 'settings'
+export type { EntryLocation }
 
-interface LocalAgencyState {
-  entryLocation?: EntryLocation
-  sidebarEntry?: boolean
-}
-
-let inMemoryState: LocalAgencyState = {}
-
-function getLocalStateFile(ctx?: Context): string | undefined {
-  const home = ctx ? profileHome(ctx) : undefined
-  if (!home) return undefined
-  return join(home, 'agency-settings.json')
-}
-
-export function readLocalAgencyState(ctx?: Context): LocalAgencyState {
-  const file = getLocalStateFile(ctx)
-  if (file && existsSync(file)) {
-    try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as LocalAgencyState
-      if (parsed && typeof parsed === 'object') {
-        inMemoryState = Object.assign({}, inMemoryState, parsed)
-      }
-    } catch {}
-  }
-  return inMemoryState
-}
-
-export function writeLocalAgencyState(ctx: Context | undefined, state: LocalAgencyState): void {
-  inMemoryState = Object.assign({}, inMemoryState, state)
-  const file = getLocalStateFile(ctx)
-  if (file) {
-    try {
-      writeFileSync(file, JSON.stringify(inMemoryState, null, 2), 'utf8')
-    } catch (err) {
-      console.warn('[agency-agents] 写入 agency-settings.json 失败：', err)
-    }
-  }
-}
-
-export function getAgencyEntryLocation(settings?: { entryLocation?: unknown; sidebarEntry?: unknown }, ctx?: Context): EntryLocation {
-  const local = readLocalAgencyState(ctx).entryLocation
-  if (local === 'both' || local === 'sidebar' || local === 'settings') return local
-  const loc = unwrapLive(settings?.entryLocation)
-  if (loc === 'both' || loc === 'sidebar' || loc === 'settings') return loc
-  const side = unwrapLive(settings?.sidebarEntry)
-  return side === true ? 'both' : 'settings'
-}
-
-export async function setAgencyEntryLocation(ctx: Context, namespace: string, location: EntryLocation): Promise<EntryLocation> {
-  if (location !== 'both' && location !== 'sidebar' && location !== 'settings') {
-    throw new TypeError("location must be one of 'both', 'sidebar', or 'settings'")
-  }
-  const sidebarEnabled = location !== 'settings'
-  // 1. 本地存储先行落盘，保证状态永不丢失或回弹
-  writeLocalAgencyState(ctx, { entryLocation: location, sidebarEntry: sidebarEnabled })
-
-  // 2. 尽力向宿主 live settings 广播（带安全降级，不阻断主流程）
-  try {
-    const settings = (ctx as { settings?: LiveSettingsWriter }).settings
-    const revision = settings?.describe?.().find((item) => item.ns === namespace)?.revision
-    await writeLiveSettings(ctx, async () => {
-      if (typeof settings?.mutate === 'function') {
-        try {
-          await settings.mutate(namespace, [
-            { op: 'set', path: ['entryLocation'], value: location },
-            { op: 'set', path: ['sidebarEntry'], value: sidebarEnabled },
-          ], revision)
-        } catch {
-          await settings.mutate(namespace, [
-            { op: 'set', path: ['sidebarEntry'], value: sidebarEnabled },
-          ])
-        }
-      } else if (typeof settings?.update === 'function') {
-        try {
-          await settings.update(namespace, { entryLocation: location, sidebarEntry: sidebarEnabled }, revision)
-        } catch {
-          await settings.update(namespace, { sidebarEntry: sidebarEnabled })
-        }
-      }
-    })
-  } catch (err) {
-    console.warn('[agency-agents] 宿主 live settings 同步受阻，已通过本地配置持久化保持：', err)
-  }
-  return location
-}
-
-export async function setAgencySidebarEntry(ctx: Context, namespace: string, enabled: boolean): Promise<boolean> {
-  if (typeof enabled !== 'boolean') throw new TypeError('enabled must be a boolean')
-  await setAgencyEntryLocation(ctx, namespace, enabled ? 'both' : 'settings')
-  return enabled
-}
-
-export async function setAgencyComposerRecommend(ctx: Context, namespace: string, enabled: boolean): Promise<boolean> {
-  if (typeof enabled !== 'boolean') throw new TypeError('enabled must be a boolean')
-  const settings = (ctx as { settings?: LiveSettingsWriter }).settings
-  const revision = settings?.describe?.().find((item) => item.ns === namespace)?.revision
-  await writeLiveSettings(ctx, async () => {
-    if (typeof settings?.mutate === 'function') {
-      await settings.mutate(namespace, [{ op: 'set', path: ['composerRecommend'], value: enabled }], revision)
-    } else if (typeof settings?.update === 'function') {
-      await settings.update(namespace, { composerRecommend: enabled }, revision)
-    }
+export function getAgencyEntryLocation(settings?: { entryLocation?: unknown; sidebarEntry?: unknown }): EntryLocation {
+  return resolveEntryLocation({
+    entryLocation: unwrapLive(settings?.entryLocation),
+    sidebarEntry: unwrapLive(settings?.sidebarEntry),
   })
-  return enabled
 }
 
 /** 兼容 DSH 0.2.2-rc.2~0.2.3-alpha.2（三参 get）与 0.2.3-alpha.3+（两参 get / registered）的最小工具查询接口。 */

@@ -3,6 +3,7 @@ import type { AgencyKey } from '../locales.js'
 export const ru: Record<AgencyKey, string> = {
   'btn.refresh': 'Обновить',
   'bundle.recommend.desc': 'Предлагает подходящих экспертов и команды над полем ввода при составлении черновика (локальный расчет без токенов).',
+  'bundle.recommend.saveFailed': 'Не удалось сохранить настройку подсказок, попробуйте еще раз',
   'bundle.recommend.title': 'Умные подсказки задач',
   'bundle.recommend.toggle': 'Включить подсказки задач',
   'bundle.sidebar.desc': 'Отображает постоянный пункт экспертов в левой боковой панели и открывает панель шириной 960px.',
@@ -92,6 +93,7 @@ export const ru: Record<AgencyKey, string> = {
   'division.testing': 'Тестирование и QA',
   'entry.location.both': 'Везде',
   'entry.location.desc': 'Выберите место отображения точки входа (минимум одна сохраняется для доступа).',
+  'entry.location.saveFailed': 'Не удалось сохранить расположение точки входа, попробуйте еще раз',
   'entry.location.settings': 'Только настройки',
   'entry.location.sidebar': 'Только боковая панель',
   'entry.location.title': 'Размещение точки входа',

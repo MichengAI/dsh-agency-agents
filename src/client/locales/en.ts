@@ -3,6 +3,7 @@ import type { AgencyKey } from '../locales.js'
 export const en: Record<AgencyKey, string> = {
   'btn.refresh': 'Refresh',
   'bundle.recommend.desc': 'Suggest matching domain experts and teams above composer when typing task drafts (local zero-token inference).',
+  'bundle.recommend.saveFailed': 'Failed to save suggestion setting. Please try again.',
   'bundle.recommend.title': 'Task Expert Suggestions',
   'bundle.recommend.toggle': 'Enable task suggestions',
   'bundle.sidebar.desc': 'Display a persistent Agency Experts entry in the primary sidebar and open in full 960px workspace view.',
@@ -92,6 +93,7 @@ export const en: Record<AgencyKey, string> = {
   'division.testing': 'Testing',
   'entry.location.both': 'Both',
   'entry.location.desc': 'Choose where to show the entry (at least one is retained to avoid losing access).',
+  'entry.location.saveFailed': 'Failed to save entry placement. Please try again.',
   'entry.location.settings': 'Settings only',
   'entry.location.sidebar': 'Sidebar only',
   'entry.location.title': 'Entry placement',

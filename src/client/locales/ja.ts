@@ -3,6 +3,7 @@ import type { AgencyKey } from '../locales.js'
 export const ja: Record<AgencyKey, string> = {
   'btn.refresh': '更新',
   'bundle.recommend.desc': '入力欄で下書きを入力する際、一致するエキスパートやチームを即座に推奨します（ローカルゼロトークン計算）。',
+  'bundle.recommend.saveFailed': 'おすすめ設定の保存に失敗しました。もう一度お試しください',
   'bundle.recommend.title': 'タスクのインテリジェント推奨',
   'bundle.recommend.toggle': 'タスク推奨を有効化',
   'bundle.sidebar.desc': '左側サイドバーにエキスパートの常駐エントリを表示し、960pxのフルパネルで展開します。',
@@ -92,6 +93,7 @@ export const ja: Record<AgencyKey, string> = {
   'division.testing': 'QA・テスト',
   'entry.location.both': '両方に表示',
   'entry.location.desc': 'エキスパート機能のエントリ位置を選択します（アクセス不能を防ぐため少なくとも1つ保持）。',
+  'entry.location.saveFailed': '表示位置の保存に失敗しました。もう一度お試しください',
   'entry.location.settings': '設定のみ',
   'entry.location.sidebar': 'サイドバーのみ',
   'entry.location.title': 'エントリの表示位置',

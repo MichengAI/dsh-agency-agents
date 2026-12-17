@@ -32,8 +32,7 @@ Choose a specialist in DSH for code review, design, operations, or research. All
 - **Complete roster of 331 domain experts**: Covers 22 standard divisions from engineering, product, and design to marketing, sales, and legal, with instant prefix matching.
 - **Multi-agent team collaboration**: 5 high-impact built-in review teams and support for up to 100 custom teams with automated handoffs, parallel execution, or debate modes.
 - **Fast invocation in composer**: Summon specialists or teams via the `@` trigger or composer picker button, instantly inserting task examples without accidental sends.
-- **Enterprise control & security**: Configure entry placement and task suggestions directly in the plugin workbench; endpoints are guarded by token headers and content-type validation.
-- **Reverse proxy compatibility**: Automatic URL base resolution (`document.baseURI`) ensures seamless operation behind prefix-stripping reverse proxies.
+- **Native configuration sync**: Configure entry placement (defaulting to `both`) and task suggestions directly in the plugin details card, persisted to the active profile's `cordis.patch.yml` via DSH native `Config` and `configForms`.
 
 ## Expert teams
 
@@ -186,22 +185,21 @@ dsh --profile web --dump-config
 To pin a release, replace `@latest` with a version such as `@1.0.1`.
 
 The configuration output should contain `agency-agents` and `agency-agents-remote`. Restart DSH Web and hard-refresh the browser. Do not copy client files manually: the Settings page needs the mounted Remote service.
-- **Reverse proxy deployment**: Supports hosting DSH behind prefix-stripping reverse proxies (e.g. `/app/dsh/`). API and update endpoints automatically resolve against the page base URI (`document.baseURI`), preventing 404 errors caused by lost prefix segments.
 
 ## Plugin Configuration & Toggles
 
-The plugin follows standard DSH bundle configuration conventions. Options are located at:
+Settings are persisted directly into the active profile's `cordis.patch.yml` through DSH's native `Config` and `configForms` APIs (no standalone state file is used). Options are located at:
 > **Sidebar → Plugins → Click `@michengai/dsh-agency-agents`** (the host's `plugins.bundle.config` slot).
 
 Two native settings rows are available:
 
-### 1. Entry Placement (`entryLocation` / `sidebarEntry`)
-- **Default**: Settings only (`settings`) or both surfaces (`both`)
+### 1. Entry Placement (`entryLocation`)
+- **Default**: Both (`both`; options: `both`, `sidebar`, or `settings`; legacy `sidebarEntry` boolean is also honored when `entryLocation` is unset)
 - **Description**: Configure where the expert entry appears (supports `both`, `sidebar`, or `settings`).
 - **Effect**:
   - When the sidebar is enabled, clicking the icon opens the management workbench in the main workspace with a **960px centered container** (matching host plugin conventions), eliminating vertical scrolling limitations in narrow modal dialogs;
   - At least one entry is retained to ensure continuous access; disabling the sidebar entry unregisters the slot cleanly and safely resets the active panel if open;
-  - State is synchronized live across both entry points.
+  - State is synchronized live with the host configuration and across both entry points.
 
 ### 2. Task Expert Suggestions (`composerRecommend`)
 - **Default**: Disabled (`false`)

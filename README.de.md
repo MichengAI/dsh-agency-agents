@@ -33,8 +33,7 @@ Wählen Sie bei Code-Reviews, Design, Betrieb oder Recherchen einen passenden Ex
 - **Vollständiger Katalog aus 331 Domänenexperten**: 22 Standardkategorien (Entwicklung, Produkt, Design, Marketing, Recht etc.) mit sofortiger Präfixsuche.
 - **Multidisziplinäre Teams (Teams)**: 5 leistungsstarke integrierte Review-Teams und Unterstützung für bis zu 100 benutzerdefinierte Teams in paralleler oder sequenzieller Ausführung.
 - **Schneller Aufruf im Composer**: Experten oder Teams über das `@`-Kürzel oder die Roboter-Schaltfläche direkt mit Aufgabenbeispielen aufrufen.
-- **Enterprise-Konfiguration & Sicherheit**: Konfigurieren Sie Zugangsorte und intelligente Empfehlungen; Same-Origin-Schutz aktiv.
-- **Nahtlose Reverse-Proxy-Kompatibilität**: Automatische Auflösung der Basis-URL (`document.baseURI`) für reibungslosen Betrieb hinter Pfad-Präfix-Proxies.
+- **Native Konfigurationssynchronisation**: Konfigurieren Sie Zugangsorte (Standard: `both`) und Aufgabenvorschläge direkt über DSH `Config` und `configForms` mit Speicherung in `cordis.patch.yml`.
 
 ## Expertenteams (Expert Teams)
 
