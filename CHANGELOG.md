@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] - 2026-12-17
+
+- **Native DSH configuration for entry placement and task suggestions**:
+  - **Unified settings management**: Entry placement (`entryLocation`, defaulting to `both`) and task expert suggestions (`composerRecommend`, defaulting to `false`) now use DSH native plugin configuration (`Plugins → Agency Agents`) and persist directly to your active profile configuration; legacy `agency-settings.json` files and standalone settings HTTP endpoints are removed without automatic migration of the legacy file.
+- **Verified compatibility with DeepSeek Harness `0.3.0-rc.4`**:
+  - **Latest host verified**: Expert summoning, expert teams, the composer quick picker, and saved native settings all work normally on DeepSeek Harness `0.3.0-rc.4`, preserving compatibility from `0.2.2-rc.2` up to before `0.4.0`.
+  - **Support matrix and documentation updated**: The verified host matrix now covers `0.2.2-rc.2`, `0.2.2-rc.5`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, and `0.3.0-rc.4`, with multi-language README compatibility notes updated to match.
+
 ## [1.4.9] - 2026-12-16
 
 - **Adapted and verified compatibility with DeepSeek Harness `0.3.0-rc.3`**:
