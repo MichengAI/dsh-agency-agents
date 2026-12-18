@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0] - 2026-12-18
+
+- **Follow Host "Default Subagent model" settings** ([#52](https://github.com/MichengAI/dsh-agency-agents/issues/52), [#53](https://github.com/MichengAI/dsh-agency-agents/issues/53)):
+  - **Default routing without per-call prompts**: When summoning a single expert, running parallel experts, or dispatching an expert team from a higher-tier main conversation without naming a model in chat, experts now use the route selected under **Settings → Plugins → Subagent → Default Subagent model** (applied independently of **Allow agents to choose models for Subagents**) with that model's default reasoning effort instead of inheriting the main conversation's higher-cost route;
+  - **Explicit overrides & backward compatibility**: Explicitly naming a model for an expert batch or individual team member still takes precedence within the allowed model list; when **Default Subagent model** is kept on **Same as parent agent** or on older hosts without that setting, experts continue to inherit the current conversation model;
+  - **Compatibility note**: Setting a **Default Subagent model** requires a subagent `provider` that supports per-call model options; switch it back to **Same as parent agent** when using a backend without that capability.
+
 ## [1.5.0] - 2026-12-17
 
 - **Native DSH configuration for entry placement and task suggestions**:
