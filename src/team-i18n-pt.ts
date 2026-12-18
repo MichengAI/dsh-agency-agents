@@ -245,7 +245,7 @@ export const TEAM_PT = {
   '入选理由': 'Motivo da seleção',
   '覆盖成员': 'Composição da equipe',
   '帮我组建一个专家团队，任务目标是 ': 'Monte uma equipe de especialistas para esta tarefa: ',
-  '可选：团队默认 LLM provider ID（需与 model 成对提供）。不传时默认沿用当前会话模型；如需更换模型，请先通过 list_subagent_models 查询已授权路线（若该工具可用）。': 'ID de provedor LLM padrão opcional para a equipe (exige model). Omita provider, model e reasoning_effort para herdar o modelo atual; consulte list_subagent_models antes, quando disponível.',
+  '可选：团队默认 LLM provider ID（需与 model 成对提供）。不传时默认使用宿主子智能体默认模型（未配置则沿用当前会话模型）；如需更换模型，请先通过 list_subagent_models 查询已授权路线（若该工具可用）。': 'ID de provedor LLM padrão opcional para a equipe (exige model). Omita provider, model e reasoning_effort para usar o modelo padrão de subagentes do host (ou herdar o modelo atual quando não configurado); consulte list_subagent_models antes, quando disponível.',
   '可选：团队默认模型 ID（需与 provider 成对提供）。': 'ID de modelo padrão opcional para a equipe (exige provider).',
   '可选：团队默认推理强度 ID（需同时提供 provider 与 model；省略时使用目标模型默认值）。': 'ID de esforço de raciocínio padrão opcional para a equipe (exige provider e model; omita para usar o padrão do modelo).',
   '可选：按团队成员覆盖模型配置，优先级高于团队默认模型。': 'Substituições opcionais de modelo por membro, com prioridade sobre o padrão da equipe.',
@@ -257,6 +257,6 @@ export const TEAM_PT = {
   'member_models 中存在重复的专家配置："{0}"。': 'Há configuração duplicada em member_models para "{0}".',
   'member_models 必须是数组。': 'member_models deve ser um array.',
   'member_models 的第 {0} 项必须提供专家标识。': 'O item nº {0} de member_models precisa informar um especialista.',
-  '复用已存在的原生队友，继续沿用其创建时模型；当前显式指定的模型未重新生效。': 'Reutilizando o membro nativo existente com o modelo da criação; a substituição de modelo solicitada agora não foi reaplicada.',
-  '如用户明确指定模型、推理强度或省钱/快速模型策略，请先调用 list_subagent_models 查询已授权路线再传入召唤参数；否则省略模型参数以沿用当前会话模型。若无可用授权模型，提示用户到宿主子智能体设置开启并勾选。': 'Somente quando o usuário pedir explicitamente um modelo específico, esforço de raciocínio ou estratégia mais rápida/econômica, consulte antes list_subagent_models para ver as rotas autorizadas; caso contrário, omita os campos de modelo para herdar a conversa atual. Se não houver rotas autorizadas, oriente a ativar e selecionar modelos permitidos nas configurações de subagentes do host.',
+  '复用已存在的原生队友，继续沿用其创建时模型；新的模型设置未重新生效。': 'Reutilizando o membro nativo existente com o modelo da criação; a nova configuração de modelo não foi reaplicada.',
+  '如用户明确指定模型、推理强度或省钱/快速模型策略，请先调用 list_subagent_models 查询已授权路线再传入召唤参数；否则省略模型参数以使用宿主默认子智能体模型（未配置时沿用当前会话模型）。若无可用授权模型，提示用户到宿主子智能体设置开启并勾选。': 'Somente quando o usuário pedir explicitamente um modelo específico, esforço de raciocínio ou estratégia mais rápida/econômica, consulte antes list_subagent_models para ver as rotas autorizadas; caso contrário, omita os campos de modelo para usar o modelo padrão de subagentes do host (ou herdar o modelo da conversa atual quando não configurado). Se não houver rotas autorizadas, oriente a ativar e selecionar modelos permitidos nas configurações de subagentes do host.',
 } satisfies Record<keyof typeof TEAM_EN, string>

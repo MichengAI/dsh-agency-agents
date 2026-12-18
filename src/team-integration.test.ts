@@ -1197,4 +1197,118 @@ describe('专家团宿主与远端集成', () => {
     expect(natReuse.promptSections.get('agency:teams')!({ agent: natReuse.agent })).toContain('list_subagent_models')
     expect(natReuse.promptSections.get('agency:teams')!({})).not.toContain('list_subagent_models')
   })
+
+  it('summon_expert_team 未显式传模时在普通与原生模式均回退宿主 defaultRoute() 并支持 member_models 覆盖', async () => {
+    const product = BUILTIN_TEAMS[0]
+    const setupWithDefault = (mode: 'subagent' | 'native', existingPaths: string[] = [], liveRoute = { provider: 'deepseek', model: 'deepseek-chat' }) => {
+      const settings = new TestSettings(new Context())
+      settings.register('locale', (value) => value)
+      settings.restore({
+        'agency-agents': { enabled: product.members.map(m => m.expertSlug), enabledTeams: [product.id] },
+        locale: { preference: 'zh' },
+      })
+      const services = new Map<string, unknown>()
+      const tools = new Map<string, ToolDefinition>()
+      const resolveCallConfig = vi.fn(async (cfg: Record<string, unknown>) => cfg)
+      const standardStarts = vi.fn(async (_spec: Record<string, unknown>) => ({
+        result: Promise.resolve({ output: [{ type: 'text', text: '普通结果' }], stopReason: 'completed' }),
+        dispose: async () => {},
+      }))
+      const nativeStarts = vi.fn(async (spec: { childId?: string; name?: string }) => ({
+        childId: spec.childId ?? 'c-1',
+        name: spec.name ?? 'm-1',
+      }))
+      const nativeSend = vi.fn(async () => ({}))
+      const createTask = vi.fn(async () => ({ id: 't-1', revision: 1 }))
+
+      services.set('subagentModelSelection', {
+        allowedRoutes: () => [{ provider: 'anthropic', model: 'claude-sonnet-4' }],
+        defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+      })
+      services.set('llm', { resolveCallConfig })
+      const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true }, continuable: true, inheritsParentContext: false } as const
+      if (mode === 'native') {
+        services.set('agentTeams', {
+          isEnabled: () => true,
+          createTask,
+          getTask: () => ({}),
+          listTasks: () => [],
+          updateTask: async () => ({}),
+        } satisfies V2TeamService)
+        services.set('subagents', {
+          startActivation: nativeStarts,
+          namesOf: () => ({ self: 'lead' }),
+          rootOf: () => ({ id: 'root-1' }),
+          listDescendants: async () => existingPaths.map((p, idx) => ({ id: `exist-${idx}`, mode: 'continuable', path: p })),
+          sendMessage: nativeSend,
+          interrupt: () => {},
+          getProvider: () => spawnProvider,
+        } satisfies V2SubagentTeamRuntime & { getProvider: () => unknown })
+        services.set('agents', {
+          get: () => ({ status: 'idle', options: liveRoute }),
+        })
+      }
+      const ctx = {
+        settings,
+        effect: () => () => {},
+        on: () => () => {},
+        inject: (_deps: unknown, cb: (c: unknown) => void) => cb(ctx),
+        reflect: { provide: (k: string, v: unknown) => services.set(k, v) },
+        get: (k: string) => services.get(k),
+        typert: { register: () => {} },
+        systemPrompt: { section: () => {} },
+        tools: {
+          register: (tool: ToolDefinition) => tools.set(tool.name, tool),
+          get: () => undefined,
+        },
+        subagents: {
+          getProvider: () => spawnProvider,
+          startActivation: standardStarts,
+        },
+      } as unknown as Context
+      apply(ctx, { root: '', provider: 'spawn', divisions: DEFAULT_DIVISIONS, ...volatileConfig(settings) } as never)
+      const agent = {
+        options: { provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'high' },
+        ctx: { tools: { get: () => (mode === 'native' ? {} : undefined) } },
+      }
+      return { tools, standardStarts, nativeStarts, nativeSend, resolveCallConfig, agent }
+    }
+
+    // 1. 普通模式全员走宿主 defaultRoute，共享单次 resolveCallConfig
+    const sub = setupWithDefault('subagent')
+    const subTool = sub.tools.get('summon_expert_team')!
+    await subTool.execute({ team: product.id, task: '评审方案' }, { agent: sub.agent, signal: new AbortController().signal } as never)
+    expect(sub.resolveCallConfig).toHaveBeenCalledTimes(1)
+    expect(sub.standardStarts).toHaveBeenCalledTimes(product.members.length)
+    expect(sub.standardStarts.mock.calls.every(([spec]) => {
+      const opts = spec.agentOptions as { provider?: string; model?: string } | undefined
+      return opts?.provider === 'deepseek' && opts?.model === 'deepseek-chat'
+    })).toBe(true)
+
+    // 2. 原生模式新建成员时部分走 defaultRoute，部分走 member_models 覆盖
+    const nat = setupWithDefault('native')
+    const natTool = nat.tools.get('summon_expert_team')!
+    const firstSlug = product.members[0]!.expertSlug
+    await natTool.execute({
+      team: product.id,
+      task: '评审方案',
+      member_models: [{ expert: firstSlug, provider: 'anthropic', model: 'claude-sonnet-4' }],
+    }, { agent: nat.agent, signal: new AbortController().signal } as never)
+    expect(nat.resolveCallConfig).toHaveBeenCalledTimes(2)
+    const startedOpts = nat.nativeStarts.mock.calls.map(([spec]) => (spec as unknown as { agentOptions?: { provider?: string; model?: string } }).agentOptions)
+    expect(startedOpts).toContainEqual({ provider: 'anthropic', model: 'claude-sonnet-4' })
+    expect(startedOpts.filter(opt => opt?.model === 'deepseek-chat')).toHaveLength(product.members.length - 1)
+
+    // 3. 原生模式复用同路由既有队友时不误报模型未生效 note
+    const { nativeV2TeamMemberName } = await import('./team-engine.js')
+    const existingName = nativeV2TeamMemberName(product.id, firstSlug)
+    const natSame = setupWithDefault('native', [existingName], { provider: 'deepseek', model: 'deepseek-chat' })
+    const sameOut = JSON.parse((await natSame.tools.get('summon_expert_team')!.execute({
+      team: product.id,
+      task: '继续评审',
+    }, { agent: natSame.agent, signal: new AbortController().signal } as never) as { report: string }).report)
+    const reusedMember = sameOut.dispatch.members.find((m: { slug: string }) => m.slug === firstSlug)
+    expect(reusedMember.status).toBe('started')
+    expect(reusedMember.note).toBeUndefined()
+  })
 })

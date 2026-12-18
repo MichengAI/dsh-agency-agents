@@ -2537,4 +2537,73 @@ describe('summon_experts', () => {
     expect(failRes.results[0]).toMatchObject({ expert: 'reviewer', ok: false, error: expect.stringContaining('route rejected by adapter') })
     expect(failRes.results[1]).toMatchObject({ expert: 'historian', ok: false, error: expect.stringContaining('route rejected by adapter') })
   })
+
+  it('summon_expert 与 summon_experts 未传模型参数时回退宿主 defaultRoute() 并共享预检', async () => {
+    const tools: Array<{ name: string; execute: (args: unknown, exec: unknown) => Promise<unknown> }> = []
+    const startedSpecs: Array<Record<string, unknown>> = []
+    const resolveCallConfig = vi.fn(async (cfg: Record<string, unknown>) => cfg)
+    const allowedRoutes = vi.fn(() => undefined)
+    const spawnProvider = { capabilities: { agentOptions: true, depthLimit: true } }
+    const ctx = {
+      tools: {
+        register: (tool: (typeof tools)[number]) => tools.push(tool),
+        get: () => undefined,
+      },
+      subagents: {
+        getProvider: () => spawnProvider,
+        startActivation: async (spec: Record<string, unknown>) => {
+          startedSpecs.push(spec)
+          return {
+            result: Promise.resolve({ output: [{ type: 'text', text: String(spec.label) }], stopReason: 'completed' }),
+            dispose: async () => undefined,
+          }
+        },
+      },
+      get: (service: string) => {
+        if (service === 'subagentModelSelection') {
+          return {
+            allowedRoutes,
+            defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+          }
+        }
+        if (service === 'llm') return { resolveCallConfig }
+        return undefined
+      },
+      systemPrompt: { section: () => undefined },
+      on: () => () => undefined,
+      settings: alphaSettings(['reviewer', 'historian'], 'zh'),
+      inject: (_deps: unknown, cb: (sctx: unknown) => void) => {
+        cb({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer', 'historian'] }), watch: () => () => {} }) }, effect: () => () => {} })
+      },
+      reflect: { provide: () => undefined },
+    } as unknown as Context
+
+    applyOnHost(ctx, { root: dir, provider: 'spawn', divisions: ['engineering'] })
+    const summonOne = tools.find((tool) => tool.name === 'summon_expert')!
+    const summonMany = tools.find((tool) => tool.name === 'summon_experts')!
+    const parentAgent = { options: { provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'high' } }
+
+    await summonOne.execute({ expert: 'reviewer', task: 'check default single' }, { agent: parentAgent })
+    expect(startedSpecs[0]?.agentOptions).toEqual({
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+    })
+    expect(allowedRoutes).not.toHaveBeenCalled()
+    expect(resolveCallConfig).toHaveBeenCalledTimes(1)
+
+    startedSpecs.length = 0
+    resolveCallConfig.mockClear()
+    await summonMany.execute({
+      experts: [
+        { expert: 'reviewer', task: 'check A' },
+        { expert: 'historian', task: 'check B' },
+      ],
+    }, { agent: parentAgent })
+    expect(startedSpecs).toHaveLength(2)
+    expect(startedSpecs.every((spec) => {
+      const opts = spec.agentOptions as { provider?: string; model?: string } | undefined
+      return opts?.provider === 'deepseek' && opts?.model === 'deepseek-chat'
+    })).toBe(true)
+    expect(resolveCallConfig).toHaveBeenCalledTimes(1)
+  })
 })

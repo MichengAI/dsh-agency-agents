@@ -2,10 +2,11 @@
  * 子代理独立模型与推理强度解析模块。
  *
  * 严格遵循宿主授权边界（@deepseek-ai/dsh-tool-subagent）：
- * - 未显式传递任何模型参数（或仅为空串）时走零侵入快速路径，返回 undefined；
- * - 显式选模时依次校验：provider.capabilities.agentOptions、provider+model 成对约束、
- *   跨版本白名单授权（0.2.3-alpha.2+ allowedRoutes() / 0.2.2-rc.2~rc.5 会话投影事件）、
- *   llm.resolveCallConfig 适配器预检与预检期间的热替换检测。
+ * - 未显式传递任何模型参数（或仅为空串）时，若 provider 未声明 agentRouteDefaults，
+ *   优先读取宿主的子智能体默认模型（subagentModelSelection.defaultRoute()）；若未配置则走零侵入快速路径返回 undefined；
+ * - 使用默认模型或显式选模时均校验 provider.capabilities.agentOptions、llm.resolveCallConfig 适配器预检与热替换保护；
+ * - 显式选模额外校验 provider+model 成对约束与跨版本白名单授权
+ *   （0.2.3-alpha.2+ allowedRoutes() / 0.2.2-rc.2~rc.5 会话投影事件）。
  */
 
 import type { AgentOptions } from '@deepseek-ai/dsh-agent'
@@ -43,6 +44,10 @@ interface SubagentProviderLike {
   readonly capabilities?: {
     readonly agentOptions?: boolean
   }
+  readonly agentRouteDefaults?: Readonly<{
+    readonly provider: string
+    readonly model: string
+  }>
 }
 
 interface LlmRuntimeLike {
@@ -54,6 +59,7 @@ interface LlmRuntimeLike {
 
 interface ModelSelectionServiceLike {
   allowedRoutes?: () => AllowedModelRoute[] | undefined
+  defaultRoute?: () => AllowedModelRoute | undefined
 }
 
 interface SessionLike {
@@ -320,8 +326,21 @@ function assertAuthorizedRoute(
 }
 
 /**
+ * 读取宿主配置的子智能体默认模型（DSH 0.2.3-alpha.3+）。
+ * 独立于 allowedRoutes() 与 enabled 生效；老宿主或未配置时返回 undefined。
+ */
+function readDefaultModelRoute(ctx: ModelSelectionContext): AllowedModelRoute | undefined {
+  const selection = ctx.get?.('subagentModelSelection' as never, false) as ModelSelectionServiceLike | undefined
+  if (typeof selection?.defaultRoute !== 'function') return undefined
+  const route = selection.defaultRoute()
+  const provider = asNonEmptyString(route?.provider)
+  const model = asNonEmptyString(route?.model)
+  return provider !== undefined && model !== undefined ? { provider, model } : undefined
+}
+
+/**
  * 解析并预检单次子代理调用的 `AgentOptions`。
- * 未显式指定任何模型参数时立即返回 undefined，不触碰宿主服务或能力标志。
+ * 显式传参优先级最高；未指定模型参数时按宿主语义回退 subagentModelSelection.defaultRoute()，若仍无则返回 undefined。
  */
 export async function resolveChildModelOptions(params: {
   readonly ctx: ModelSelectionContext
@@ -334,40 +353,62 @@ export async function resolveChildModelOptions(params: {
   readonly toolStep?: unknown
 }): Promise<AgentOptions | undefined> {
   const request = normalizeModelRequest(params.request)
-  if (!hasModelSelectionRequest(request)) return undefined
-
   const { ctx, providerName, agent, locale, signal, toolSet, toolStep } = params
+  const explicitSelection = hasModelSelectionRequest(request)
+
+  let targetProvider: string
+  let targetModel: string
+  let reasoningEffort: AgentOptions['reasoningEffort'] | undefined
   const provider = ctx.subagents?.getProvider?.(providerName)
-  if (provider === undefined) {
-    throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
-  }
-  if (!provider.capabilities?.agentOptions) {
-    throw new Error(formatHost(locale, 'error.providerNoAgentOptions', { provider: providerName }))
-  }
+  let parentOptions: ReturnType<typeof readParentAgentOptions>
 
-  const discoveryVisible = hasRouteDiscoveryTool(ctx, agent, toolSet, toolStep)
-  const hint = discoveryVisible ? formatHost(locale, 'error.routeDiscoveryHint') : ''
-  if (request.provider === undefined || request.model === undefined) {
-    throw new Error(formatHost(
-      locale,
-      request.reasoning_effort === undefined ? 'error.modelPairRequired' : 'error.reasoningRequiresRoute',
-      { hint },
-    ))
-  }
+  if (!explicitSelection) {
+    if (provider?.agentRouteDefaults !== undefined) return undefined
+    const defaultRoute = readDefaultModelRoute(ctx)
+    if (defaultRoute === undefined) return undefined
+    if (provider === undefined) {
+      throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
+    }
+    if (!provider.capabilities?.agentOptions) {
+      throw new Error(formatHost(locale, 'error.providerNoAgentOptions', { provider: providerName }))
+    }
+    targetProvider = defaultRoute.provider
+    targetModel = defaultRoute.model
+    parentOptions = readParentAgentOptions(agent)
+  } else {
+    if (provider === undefined) {
+      throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
+    }
+    if (!provider.capabilities?.agentOptions) {
+      throw new Error(formatHost(locale, 'error.providerNoAgentOptions', { provider: providerName }))
+    }
 
-  const parentOptions = readParentAgentOptions(agent)
-  const policy = readAuthorizedModelPolicy(ctx, agent, locale)
-  assertAuthorizedRoute(policy, parentOptions, { provider: request.provider, model: request.model }, locale, discoveryVisible)
+    const discoveryVisible = hasRouteDiscoveryTool(ctx, agent, toolSet, toolStep)
+    const hint = discoveryVisible ? formatHost(locale, 'error.routeDiscoveryHint') : ''
+    if (request.provider === undefined || request.model === undefined) {
+      throw new Error(formatHost(
+        locale,
+        request.reasoning_effort === undefined ? 'error.modelPairRequired' : 'error.reasoningRequiresRoute',
+        { hint },
+      ))
+    }
+
+    parentOptions = readParentAgentOptions(agent)
+    const policy = readAuthorizedModelPolicy(ctx, agent, locale)
+    assertAuthorizedRoute(policy, parentOptions, { provider: request.provider, model: request.model }, locale, discoveryVisible)
+    targetProvider = request.provider
+    targetModel = request.model
+    reasoningEffort = request.reasoning_effort as AgentOptions['reasoningEffort'] | undefined
+  }
 
   const llm = ctx.get?.('llm' as never, false) as LlmRuntimeLike | undefined
   if (llm === undefined || typeof llm.resolveCallConfig !== 'function') {
     throw new Error(formatHost(locale, 'error.llmUnavailableForModel'))
   }
 
-  const reasoningEffort = request.reasoning_effort as AgentOptions['reasoningEffort'] | undefined
   await llm.resolveCallConfig({
-    provider: request.provider,
-    model: request.model,
+    provider: targetProvider,
+    model: targetModel,
     ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
   }, signal)
 
@@ -375,10 +416,19 @@ export async function resolveChildModelOptions(params: {
     throw new Error(formatHost(locale, 'error.providerChangedDuringPreflight', { provider: providerName }))
   }
 
+  const clearInheritedEffort = reasoningEffort === undefined
+    && parentOptions?.provider === targetProvider
+    && parentOptions?.model === targetModel
+    && parentOptions?.reasoningEffort !== undefined
+
   return {
-    provider: request.provider,
-    model: request.model,
-    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    provider: targetProvider,
+    model: targetModel,
+    ...(reasoningEffort !== undefined
+      ? { reasoningEffort }
+      : clearInheritedEffort
+        ? { reasoningEffort: undefined }
+        : {}),
   }
 }
 
@@ -390,7 +440,6 @@ export function resolveChildModelOptionsCached(
   cache?: Map<string, Promise<AgentOptions | undefined>>,
 ): Promise<AgentOptions | undefined> {
   const request = normalizeModelRequest(params.request)
-  if (!hasModelSelectionRequest(request)) return Promise.resolve(undefined)
   if (cache === undefined) return resolveChildModelOptions({ ...params, request })
   const key = `${request.provider ?? ''}\0${request.model ?? ''}\0${request.reasoning_effort ?? ''}`
   let pending = cache.get(key)
@@ -427,8 +476,8 @@ function matchTeamMemberSlug(
 }
 
 /**
- * 在启动任何团队任务或成员前，统一解析团队级模型与 `member_models` 覆盖项并完成预检。
- * 未指定任何模型参数时立即返回空 Map，不触碰宿主服务。
+ * 在启动任何团队任务或成员前，统一解析团队级模型、`member_models` 覆盖项或宿主默认模型并完成预检。
+ * 未显式指定且未配置宿主 `defaultRoute()` 时返回空 Map，不触碰 `allowedRoutes()` 与 `llm`。
  */
 export async function resolveTeamMemberModels(params: {
   readonly ctx: ModelSelectionContext
@@ -490,14 +539,9 @@ export async function resolveTeamMemberModels(params: {
     request: mergeTeamMemberModelRequest(normalizedTeam, overrides.get(target.slug)),
   }))
 
-  if (perMember.every(item => !hasModelSelectionRequest(item.request))) {
-    return result
-  }
-
-  // 相同路线的预检共享同一个 Promise，避免多名成员同模型时重复触发 resolveCallConfig
+  // 相同路线的预检共享同一个 Promise，避免多名成员同模型（含宿主默认模型）时重复触发 resolveCallConfig
   const cache = new Map<string, Promise<AgentOptions | undefined>>()
   for (const item of perMember) {
-    if (!hasModelSelectionRequest(item.request)) continue
     const resolved = await resolveChildModelOptionsCached({
       ctx,
       providerName,

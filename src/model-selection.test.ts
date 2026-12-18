@@ -15,6 +15,7 @@ function createFakeContext(options: {
   capabilities?: { agentOptions?: boolean; depthLimit?: boolean }
   providerObject?: Record<string, unknown>
   allowedRoutes?: () => Array<{ provider: string; model: string }> | undefined
+  defaultRoute?: () => { provider: string; model: string } | undefined
   legacyCurrent?: () => unknown
   resolveCallConfig?: (config: Record<string, unknown>, signal?: AbortSignal) => Promise<Record<string, unknown>>
   routeDiscoveryVisible?: boolean
@@ -27,11 +28,16 @@ function createFakeContext(options: {
   const currentMock = vi.fn(options.legacyCurrent ?? (() => {
     throw new Error('private current() must not be called')
   }))
-  const subagentModelSelection = options.allowedRoutes !== undefined
-    ? { allowedRoutes: vi.fn(options.allowedRoutes), current: currentMock }
-    : options.legacyCurrent !== undefined
-      ? { current: currentMock }
-      : undefined
+  const hasSelectionService = options.allowedRoutes !== undefined
+    || options.defaultRoute !== undefined
+    || options.legacyCurrent !== undefined
+  const subagentModelSelection = hasSelectionService
+    ? {
+        ...(options.allowedRoutes === undefined ? {} : { allowedRoutes: vi.fn(options.allowedRoutes) }),
+        ...(options.defaultRoute === undefined ? {} : { defaultRoute: vi.fn(options.defaultRoute) }),
+        current: currentMock,
+      }
+    : undefined
 
   const ctx = {
     subagents: {
@@ -73,9 +79,11 @@ function createFakeAgent(options: {
 }
 
 describe('子代理独立模型解析与跨版本白名单校验', () => {
-  it('省略全部模型字段或仅传空串时走零侵入快速路径，不触碰宿主服务', async () => {
-    const { ctx, resolveCallConfig } = createFakeContext({
+  it('省略全部模型字段且未配置默认模型时走零侵入快速路径，不触碰 llm 与白名单服务', async () => {
+    const allowedRoutes = vi.fn(() => [{ provider: 'deepseek', model: 'deepseek-chat' }])
+    const { ctx, resolveCallConfig, currentMock } = createFakeContext({
       capabilities: { agentOptions: false },
+      allowedRoutes,
     })
     const bareAgent = {}
 
@@ -96,7 +104,9 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
     })).resolves.toBeUndefined()
 
     expect(resolveCallConfig).not.toHaveBeenCalled()
-    expect((ctx.get as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled()
+    expect(allowedRoutes).not.toHaveBeenCalled()
+    expect(currentMock).not.toHaveBeenCalled()
+    expect((ctx.get as ReturnType<typeof vi.fn>)).not.toHaveBeenCalledWith('llm', expect.anything())
   })
 
   it('provider 与 model 必须成对传入，且单独传 reasoning_effort 会被拒绝', async () => {
@@ -573,5 +583,171 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       request: { provider: 'deepseek', model: 'deepseek-chat' },
       locale: 'zh',
     })).rejects.toThrow('boom-unexpected')
+  })
+
+  it('省略模型参数时回退宿主 defaultRoute()（独立于 allowedRoutes），并清掉同路线父推理强度', async () => {
+    const allowedRoutes = vi.fn(() => undefined)
+    const { ctx, resolveCallConfig } = createFakeContext({
+      allowedRoutes,
+      defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+    })
+    const parentOtherModel = createFakeAgent({
+      provider: 'kimi',
+      model: 'kimi-k3-pro',
+      reasoningEffort: 'high' as AgentOptions['reasoningEffort'],
+    })
+
+    const resolved = await resolveChildModelOptions({
+      ctx,
+      providerName: 'spawn',
+      agent: parentOtherModel,
+      request: {},
+      locale: 'zh',
+    })
+    expect(resolved).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
+    expect('reasoningEffort' in resolved!).toBe(false)
+    expect(allowedRoutes).not.toHaveBeenCalled()
+    expect(resolveCallConfig).toHaveBeenCalledWith({ provider: 'deepseek', model: 'deepseek-chat' }, undefined)
+
+    // defaultRoute 与父会话路线相同时显式清空父会话 reasoningEffort，交由适配器默认强度接管
+    const parentSameModel = createFakeAgent({
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      reasoningEffort: 'high' as AgentOptions['reasoningEffort'],
+    })
+    const sameRouteResolved = await resolveChildModelOptions({
+      ctx,
+      providerName: 'spawn',
+      agent: parentSameModel,
+      request: { provider: '', model: '' },
+      locale: 'en',
+    })
+    expect(sameRouteResolved).toEqual({ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: undefined })
+    expect(Object.hasOwn(sameRouteResolved!, 'reasoningEffort')).toBe(true)
+    expect(sameRouteResolved?.reasoningEffort).toBeUndefined()
+  })
+
+  it('显式传参优先级高于宿主 defaultRoute()，且缺 agentOptions 能力或无 defaultRoute 时处理正确', async () => {
+    const defaultRoute = vi.fn(() => ({ provider: 'deepseek', model: 'deepseek-chat' }))
+    const { ctx } = createFakeContext({
+      allowedRoutes: () => [{ provider: 'openai', model: 'gpt-4o-mini' }],
+      defaultRoute,
+    })
+    const agent = createFakeAgent({ provider: 'kimi', model: 'kimi-k3-pro' })
+
+    const explicit = await resolveChildModelOptions({
+      ctx,
+      providerName: 'spawn',
+      agent,
+      request: { provider: 'openai', model: 'gpt-4o-mini' },
+      locale: 'zh',
+    })
+    expect(explicit).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
+    expect(defaultRoute).not.toHaveBeenCalled()
+
+    // 配置了 defaultRoute 但 provider 不支持 agentOptions 时显式报错，不静默回退高价父模型
+    const { ctx: noCapsCtx } = createFakeContext({
+      capabilities: { agentOptions: false },
+      defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+    })
+    await expect(resolveChildModelOptions({
+      ctx: noCapsCtx,
+      providerName: 'spawn',
+      agent,
+      request: {},
+      locale: 'zh',
+    })).rejects.toThrow(/agentOptions/i)
+
+    // provider 声明 agentRouteDefaults 时遵循宿主语义不套用 defaultRoute
+    const defaultsDefaultRoute = vi.fn(() => ({ provider: 'deepseek', model: 'deepseek-chat' }))
+    const { ctx: providerDefaultsCtx, resolveCallConfig: defaultsPreflight } = createFakeContext({
+      providerObject: {
+        name: 'spawn',
+        capabilities: { agentOptions: true },
+        agentRouteDefaults: { provider: 'anthropic', model: 'claude-sonnet-4' },
+      },
+      defaultRoute: defaultsDefaultRoute,
+    })
+    await expect(resolveChildModelOptions({
+      ctx: providerDefaultsCtx,
+      providerName: 'spawn',
+      agent,
+      request: {},
+      locale: 'zh',
+    })).resolves.toBeUndefined()
+    expect(defaultsDefaultRoute).not.toHaveBeenCalled()
+    expect(defaultsPreflight).not.toHaveBeenCalled()
+
+    // defaultRoute() 自身抛错或默认路线 resolveCallConfig 预检失败时如实拒绝并透传异常
+    const { ctx: brokenDefaultCtx } = createFakeContext({
+      defaultRoute: () => { throw new Error('broken defaultRoute') },
+    })
+    await expect(resolveChildModelOptions({
+      ctx: brokenDefaultCtx,
+      providerName: 'spawn',
+      agent,
+      request: {},
+      locale: 'zh',
+    })).rejects.toThrow('broken defaultRoute')
+
+    const { ctx: rejectedPreflightCtx } = createFakeContext({
+      defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+      resolveCallConfig: async () => { throw new Error('default route rejected by adapter') },
+    })
+    await expect(resolveChildModelOptions({
+      ctx: rejectedPreflightCtx,
+      providerName: 'spawn',
+      agent,
+      request: {},
+      locale: 'en',
+    })).rejects.toThrow('default route rejected by adapter')
+  })
+
+  it('resolveTeamMemberModels 在全员未显式指定时使用宿主 defaultRoute() 并共享单次预检，支持 member_models 局部覆盖', async () => {
+    const { ctx, resolveCallConfig } = createFakeContext({
+      allowedRoutes: () => [{ provider: 'anthropic', model: 'claude-sonnet-4' }],
+      defaultRoute: () => ({ provider: 'deepseek', model: 'deepseek-chat' }),
+    })
+    const agent = createFakeAgent({ provider: 'kimi', model: 'kimi-k3-pro' })
+    const targets = [
+      { slug: 'reviewer', name: '代码审查员', nameEn: 'Reviewer' },
+      { slug: 'architect', name: '架构师', nameEn: 'Architect' },
+      { slug: 'tester', name: '测试工程师', nameEn: 'Tester' },
+    ]
+
+    const allDefault = await resolveTeamMemberModels({
+      ctx,
+      providerName: 'spawn',
+      agent,
+      targets,
+      teamRequest: {},
+      memberModels: undefined,
+      locale: 'zh',
+      teamLocale: 'zh',
+    })
+    expect(resolveCallConfig).toHaveBeenCalledTimes(1)
+    for (const target of targets) {
+      expect(allDefault.get(target.slug)).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
+    }
+
+    resolveCallConfig.mockClear()
+    const partialOverride = await resolveTeamMemberModels({
+      ctx,
+      providerName: 'spawn',
+      agent,
+      targets,
+      teamRequest: {},
+      memberModels: [{ expert: 'reviewer', provider: 'anthropic', model: 'claude-sonnet-4', reasoning_effort: 'high' }],
+      locale: 'zh',
+      teamLocale: 'zh',
+    })
+    expect(resolveCallConfig).toHaveBeenCalledTimes(2)
+    expect(partialOverride.get('reviewer')).toEqual({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4',
+      reasoningEffort: 'high',
+    })
+    expect(partialOverride.get('architect')).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
+    expect(partialOverride.get('tester')).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
   })
 })

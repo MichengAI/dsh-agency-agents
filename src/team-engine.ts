@@ -249,7 +249,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
                                 && liveOptions.model === memberOptions.model
                                 && liveOptions.reasoningEffort === memberOptions.reasoningEffort;
                             if (!sameRoute) {
-                                notes.set(member.slug, tx("复用已存在的原生队友，继续沿用其创建时模型；当前显式指定的模型未重新生效。"));
+                                notes.set(member.slug, tx("复用已存在的原生队友，继续沿用其创建时模型；新的模型设置未重新生效。"));
                             }
                         }
                     }
