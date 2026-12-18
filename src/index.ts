@@ -74,6 +74,9 @@ import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencyS
 import { DEFAULT_COMPOSER_RECOMMEND, ENTRY_LOCATIONS, type EntryLocation } from './plugin-settings.js'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
 
+declare const __AGENCY_BUILD_VERSION__: string
+export const AGENCY_BUILD_VERSION = typeof __AGENCY_BUILD_VERSION__ === 'string' ? __AGENCY_BUILD_VERSION__ : 'development'
+
 export const name = 'agency-agents'
 export const inject = ['tools', 'subagents', 'systemPrompt', 'settings']
 
@@ -248,20 +251,34 @@ export async function mapPool<T, R>(
   items: readonly T[],
   concurrency: number,
   mapper: (item: T, index: number) => Promise<R>,
+  signal?: AbortSignal,
 ): Promise<R[]> {
+  signal?.throwIfAborted()
   if (items.length === 0) return []
   const limit = Math.max(1, Math.min(concurrency, items.length))
   const results = new Array<R>(items.length)
   let next = 0
   const workers = Array.from({ length: limit }, async () => {
     while (true) {
+      signal?.throwIfAborted()
       const index = next
       next += 1
       if (index >= items.length) return
       results[index] = await mapper(items[index]!, index)
     }
   })
-  await Promise.all(workers)
+  let failed = false
+  let failure: unknown
+  try {
+    await Promise.all(workers)
+  } catch (error) {
+    failed = true
+    failure = error
+  }
+  // A rejected worker must not leave other active runs or cleanup unobserved.
+  await Promise.allSettled(workers)
+  signal?.throwIfAborted()
+  if (failed) throw failure
   return results
 }
 
@@ -865,30 +882,30 @@ export function apply(ctx: Context, config: Config): void {
       }
       return disposal
     }
-    if (signal === undefined) {
-      try {
-        return await run.result
-      } finally {
-        await dispose()
-      }
-    }
+    let failed = false
     let rejectAborted!: (reason: unknown) => void
     const aborted = new Promise<never>((_resolve, reject) => { rejectAborted = reject })
     const onAbort = (): void => {
       void dispose().catch(() => undefined)
-      rejectAborted(signal.reason ?? new Error())
+      rejectAborted(signal?.reason)
     }
-    signal.addEventListener('abort', onAbort, { once: true })
+    signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      if (signal.aborted) {
-        onAbort()
-        await dispose()
-        throw signal.reason ?? new Error()
-      }
-      return await Promise.race([run.result, aborted])
+      if (signal?.aborted) onAbort()
+      return await (signal === undefined ? run.result : Promise.race([aborted, run.result]))
+    } catch (error) {
+      failed = true
+      throw error
     } finally {
-      signal.removeEventListener('abort', onAbort)
-      await dispose()
+      signal?.removeEventListener('abort', onAbort)
+      try {
+        await dispose()
+      } catch (error) {
+        if (!failed && !signal?.aborted) throw error
+        // Keep the original run/abort failure and retain the cleanup diagnostic.
+        console.warn('[agency-agents] Subagent cleanup failed:', error)
+      }
+      if (!failed) signal?.throwIfAborted()
     }
   }
 
@@ -951,6 +968,7 @@ export function apply(ctx: Context, config: Config): void {
     modelRequest: DelegationModelRequest = {},
     preflightCache?: Map<string, Promise<AgentOptions | undefined>>,
   ): Promise<{ expert: string; answer: string }> {
+    exec.signal?.throwIfAborted()
     const locale = activeLocale()
     // 单条与批量召唤共用同一套任务校验，避免单条路径绕过码点上限
     const taskText = normalizeTask(task, locale, undefined, getTaskMaxChars())
@@ -972,6 +990,7 @@ export function apply(ctx: Context, config: Config): void {
       toolStep: (exec as { toolStep?: unknown }).toolStep,
     }, preflightCache)
     const { prompt: persona } = await personaSource.getPrompt(expert.slug, expert.division, locale)
+    exec.signal?.throwIfAborted()
     const run = await startSubagentRun(config.provider, {
       slug: expert.slug,
       label: localizedExpertName(expert, locale),
@@ -1078,9 +1097,10 @@ export function apply(ctx: Context, config: Config): void {
           const itemModelRequest = mergeBatchExpertModelRequest(topModelRequest, spec)
           return toSummonItemResult(spec.expert, await runExpert(spec.expert, spec.task, exec, itemModelRequest, preflightCache))
         } catch (error) {
+          exec.signal?.throwIfAborted()
           return toSummonItemResult(spec.expert, error instanceof Error ? error : new Error(String(error)))
         }
-      })
+      }, exec.signal)
       return {
         results: results.map((item) => ({
           expert: item.expert,
