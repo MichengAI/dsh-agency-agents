@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.6.1] - 2026-12-19
+
+- **More reliable cancellation and cleanup when summoning experts** ([#54](https://github.com/MichengAI/dsh-agency-agents/pull/54), thanks @zeki520):
+  - **Stop queued work and wait for active cleanup**: Cancelling a parallel expert batch no longer starts remaining queued experts and waits for active experts to finish cleaning up before reporting cancellation;
+  - **Clearer error reporting**: When both execution and cleanup fail, the original execution error is preserved; when cleanup fails after an otherwise successful run, that failure is now surfaced instead of being hidden;
+  - **Pre-cancelled request handling**: Requests already cancelled before running clean up promptly and report cancellation without spurious secondary errors.
+- **Earlier rejection of oversized inputs and clearer build identity**:
+  - **Faster oversized-list rejection**: Upgraded the validation dependency to a compatible release so lists exceeding size limits are rejected before validating individual items;
+  - **Fixed build version metadata**: Built artifacts retain the version they were compiled from even if runtime package metadata changes.
+
 ## [1.6.0] - 2026-12-18
 
 - **Follow Host "Default Subagent model" settings** ([#52](https://github.com/MichengAI/dsh-agency-agents/issues/52), [#53](https://github.com/MichengAI/dsh-agency-agents/issues/53)):
