@@ -1,8 +1,26 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply } from './index.js'
 import AgencyAgentsRemote from './remote.js'
 import { createProposalRegistry, type ProposalRegistry, type StoredProposal } from './creation-tools.js'
+import { clearSubagentRegistryForTest } from './subagent-registry.js'
+
+let isolatedHome = ''
+
+beforeEach(async () => {
+  clearSubagentRegistryForTest()
+  isolatedHome = await mkdtemp(`${tmpdir()}/agency-proposal-`)
+  vi.stubEnv('DSH_HOME', isolatedHome)
+})
+
+afterEach(async () => {
+  clearSubagentRegistryForTest()
+  vi.unstubAllEnvs()
+  if (isolatedHome) await rm(isolatedHome, { recursive: true, force: true })
+  isolatedHome = ''
+})
 
 type Kind = 'expert' | 'team'
 type Question = { id: string; question: string; options: { label: string }[] }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { teamInputSchema } from './team-contract.js'
 
 const parseModes = [
   {
@@ -75,5 +76,37 @@ describe.each(parseModes)('Zod collection size boundary ($mode)', ({ parse }) =>
     expect(result.success).toBe(false)
     expect(result.error?.issues).toMatchObject([{ code: 'too_big', origin: 'map', maximum: 2 }])
     expect({ keyVisits, valueVisits }).toEqual({ keyVisits: 0, valueVisits: 0 })
+  })
+})
+
+describe('production collection schema bounds', () => {
+  const validBase = {
+    name: 'Review Team',
+    description: 'Valid description',
+    tags: ['a'],
+    goal: 'Valid goal',
+    constraints: '',
+    deliveryRequirements: 'Valid deliverables',
+    members: [
+      { expertSlug: 'one', duty: 'First', instructions: 'Check A' },
+      { expertSlug: 'two', duty: 'Second', instructions: 'Check B' },
+    ],
+    examples: ['Example one'],
+    coordinatorMode: 'template' as const,
+    coordinatorTemplateId: 'general' as const,
+    coordinatorTemplateVersion: 1 as const,
+    coordinatorPrompt: '',
+  }
+
+  it.each([
+    ['tags', Array.from({ length: 4 }, () => 123), 3],
+    ['examples', Array.from({ length: 4 }, () => 123), 3],
+    ['members', Array.from({ length: 9 }, () => ({})), 8],
+  ])('rejects oversized %s before validating individual elements', (field, oversized, maximum) => {
+    const result = teamInputSchema.safeParse({ ...validBase, [field]: oversized })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ code: 'too_big', origin: 'array', maximum, path: [field] }),
+    ])
   })
 })

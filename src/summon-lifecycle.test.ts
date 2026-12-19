@@ -33,7 +33,7 @@ Review the evidence.`)
   })
   afterEach(async () => { clearSubagentRegistryForTest(); vi.restoreAllMocks(); vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }) })
 
-  function toolsFor(startActivation: () => Promise<Run>) {
+  function toolsFor(startActivation: () => Promise<Run>, extras: Record<string, unknown> = {}) {
     const tools = new Map<string, RegisteredTool>()
     const ctx = {
       tools: { register: (tool: RegisteredTool) => tools.set(tool.name, tool) },
@@ -43,6 +43,7 @@ Review the evidence.`)
       settings: { describe: () => [{ ns: 'agency-agents', revision: 0 }], get: (ns: string) => ns === 'agency-agents' ? { enabled: ['reviewer'] } : undefined },
       inject: (_deps: unknown, callback: (ctx: unknown) => void) => callback({ settings: { register: () => ({ get: () => ({ enabled: ['reviewer'] }), watch: () => () => {} }) }, effect: () => () => {} }),
       reflect: { provide: () => undefined },
+      ...extras,
     } as unknown as Context
     apply(ctx, { root, provider: 'spawn', divisions: ['engineering'], enabled: { get: () => ['reviewer'] } } as Parameters<typeof apply>[1])
     return tools
@@ -182,7 +183,40 @@ Review the evidence.`)
     for (const listener of [...listeners]) listener()
     const error = (await outcome as { error?: unknown }).error
     expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe('Aborted')
     expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not call startActivation when already aborted before summon_expert starts', async () => {
+    const controller = new AbortController()
+    const reason = new Error('aborted before summon')
+    controller.abort(reason)
+    const startActivation = vi.fn(async () => ({ result: Promise.resolve(completed), dispose: async () => undefined }))
+    const tools = toolsFor(startActivation)
+    await expect(
+      tools.get('summon_expert')!.execute({ expert: 'reviewer', task: 'Review evidence' }, { agent: {}, signal: controller.signal }),
+    ).rejects.toBe(reason)
+    expect(startActivation).not.toHaveBeenCalled()
+  })
+
+  it('does not call startActivation when aborted during preflight before launch', async () => {
+    const controller = new AbortController()
+    const reason = new Error('aborted during preflight')
+    const startActivation = vi.fn(async () => ({ result: Promise.resolve(completed), dispose: async () => undefined }))
+    const tools = toolsFor(startActivation, {
+      get: (name: string) => name === 'subagentModelSelection'
+        ? {
+            defaultRoute: () => {
+              controller.abort(reason)
+              return undefined
+            },
+          }
+        : undefined,
+    })
+    await expect(
+      tools.get('summon_expert')!.execute({ expert: 'reviewer', task: 'Review evidence' }, { agent: {}, signal: controller.signal }),
+    ).rejects.toBe(reason)
+    expect(startActivation).not.toHaveBeenCalled()
   })
 })
 
