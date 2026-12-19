@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       zod:
-        specifier: 4.6.6
+        specifier: ^4.6.6
         version: 4.6.6
     devDependencies:
       '@deepseek-ai/cordis':

@@ -140,7 +140,7 @@
     }
   },
   "dependencies": {
-    "zod": "4.6.6"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.2.1",

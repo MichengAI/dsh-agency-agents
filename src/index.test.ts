@@ -2222,13 +2222,17 @@ describe('summon_experts', () => {
   let dir: string
 
   beforeEach(async () => {
+    clearSubagentRegistryForTest()
     dir = await mkdtemp(join(tmpdir(), 'aag-'))
+    vi.stubEnv('DSH_HOME', dir)
     await mkdir(join(dir, 'engineering'), { recursive: true })
     await writeFile(join(dir, 'engineering', 'reviewer.md'), '---\nname: Reviewer\ndescription: d\n---\nbody', 'utf8')
     await writeFile(join(dir, 'engineering', 'historian.md'), '---\nname: Historian\ndescription: d\n---\nbody', 'utf8')
   })
 
   afterEach(async () => {
+    clearSubagentRegistryForTest()
+    vi.unstubAllEnvs()
     await rm(dir, { recursive: true, force: true })
   })
 

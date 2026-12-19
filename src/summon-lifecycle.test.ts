@@ -110,25 +110,79 @@ Review the evidence.`)
     const controller = new AbortController()
     const reason = new Error('cancel batch')
     const started = deferred<void>()
-    const cleanup = deferred<void>()
+    const cleanups = Array.from({ length: 4 }, () => deferred<void>())
     const disposed: number[] = []
     let starts = 0
     const tools = toolsFor(async () => {
       const index = starts++
       if (starts === 4) started.resolve()
-      return { result: new Promise<RunResult>(() => {}), dispose: async () => { await cleanup.promise; disposed.push(index) } }
+      return { result: new Promise<RunResult>(() => {}), dispose: async () => { await cleanups[index]!.promise; disposed.push(index) } }
     })
     let settled = false
     const execution = tools.get('summon_experts')!.execute({ experts: Array.from({ length: 8 }, () => ({ expert: 'reviewer', task: 'Review evidence' })) }, { agent: {}, signal: controller.signal })
     const outcome = execution.then(value => { settled = true; return { value } }, error => { settled = true; return { error } })
     await started.promise
     controller.abort(reason)
+    cleanups[0]!.resolve()
     await new Promise<void>(resolve => setImmediate(resolve))
     expect(settled).toBe(false)
-    cleanup.resolve()
+    for (const gate of cleanups.slice(1)) gate.resolve()
     expect((await outcome as { error?: unknown }).error).toBe(reason)
     expect(starts).toBe(4)
     expect(disposed.sort()).toEqual([0, 1, 2, 3])
+  })
+
+  it('preserves cancellation without unhandled rejection when pre-aborted run.result getter throws', async () => {
+    const controller = new AbortController()
+    const reason = new Error('aborted before result access')
+    const dispose = vi.fn(async () => undefined)
+    const unhandled: unknown[] = []
+    const onUnhandled = (error: unknown) => { unhandled.push(error) }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const tools = toolsFor(async () => {
+        controller.abort(reason)
+        return {
+          get result(): Promise<RunResult> { throw new Error('sync result getter error') },
+          dispose,
+        }
+      })
+      await expect(
+        tools.get('summon_expert')!.execute({ expert: 'reviewer', task: 'Review evidence' }, { agent: {}, signal: controller.signal }),
+      ).rejects.toBe(reason)
+      await new Promise<void>(resolve => setImmediate(resolve))
+      expect(unhandled).toEqual([])
+      expect(dispose).toHaveBeenCalledTimes(1)
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('falls back to an Error when a custom signal aborts with an undefined reason', async () => {
+    const listeners = new Set<() => void>()
+    const signal = {
+      aborted: false,
+      reason: undefined as unknown,
+      addEventListener: (_type: string, listener: () => void) => { listeners.add(listener) },
+      removeEventListener: (_type: string, listener: () => void) => { listeners.delete(listener) },
+      throwIfAborted() {
+        if (this.aborted) throw this.reason ?? new Error('Aborted')
+      },
+    }
+    const dispose = vi.fn(async () => undefined)
+    const waiting = deferred<void>()
+    const tools = toolsFor(async () => ({
+      get result() { waiting.resolve(); return new Promise<RunResult>(() => {}) },
+      dispose,
+    }))
+    const execution = tools.get('summon_expert')!.execute({ expert: 'reviewer', task: 'Review evidence' }, { agent: {}, signal: signal as unknown as AbortSignal })
+    const outcome = execution.then(value => ({ value }), error => ({ error }))
+    await waiting.promise
+    signal.aborted = true
+    for (const listener of [...listeners]) listener()
+    const error = (await outcome as { error?: unknown }).error
+    expect(error).toBeInstanceOf(Error)
+    expect(dispose).toHaveBeenCalledTimes(1)
   })
 })
 

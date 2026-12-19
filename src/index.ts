@@ -882,16 +882,25 @@ export function apply(ctx: Context, config: Config): void {
       }
       return disposal
     }
+    const abortReason = (): unknown => signal?.reason ?? new Error('Aborted')
+    if (signal?.aborted) {
+      // 预中止时直接清理并抛出取消原因，避免提前访问可能同步抛错的 run.result 产生未捕获 rejection
+      try {
+        await dispose()
+      } catch (error) {
+        console.warn('[agency-agents] Subagent cleanup failed:', error)
+      }
+      throw abortReason()
+    }
     let failed = false
     let rejectAborted!: (reason: unknown) => void
     const aborted = new Promise<never>((_resolve, reject) => { rejectAborted = reject })
     const onAbort = (): void => {
       void dispose().catch(() => undefined)
-      rejectAborted(signal?.reason)
+      rejectAborted(abortReason())
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      if (signal?.aborted) onAbort()
       return await (signal === undefined ? run.result : Promise.race([aborted, run.result]))
     } catch (error) {
       failed = true
@@ -905,7 +914,7 @@ export function apply(ctx: Context, config: Config): void {
         // Keep the original run/abort failure and retain the cleanup diagnostic.
         console.warn('[agency-agents] Subagent cleanup failed:', error)
       }
-      if (!failed) signal?.throwIfAborted()
+      if (!failed && signal?.aborted) throw abortReason()
     }
   }
 
