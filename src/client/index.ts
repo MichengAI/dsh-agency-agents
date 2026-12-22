@@ -8,6 +8,7 @@ import { TeamsPanel, unwrap, type TeamRemote } from './team-ui.js'
 import { TEAM_CSS } from './team-style.js'
 import { TeamMenu } from './team-composer.js'
 import { TEAM_REFERENCE_SOURCE, insertTeamReference, teamReference } from './team-reference.js'
+import { registerAgencyTeamUserText, type UserTextRegistrationOptions } from './team-user-text.js'
 import { TeamLocaleContext } from './team-locale.js'
 import { localizeTeam } from '../team-content-en.js'
 import { teamText, type TeamLocale } from '../team-i18n.js'
@@ -124,6 +125,10 @@ type ClientSlots = Pick<SlotCore, 'register'> & {
 type ClientContext = CordisClientContext & {
   readonly slots: ClientSlots
   readonly sessions: unknown
+  inject?(deps: readonly string[], callback: (scope: {
+    readonly uiConversation?: UserTextRegistrationOptions['uiConversation']
+    readonly effect?: CordisClientContext['effect']
+  }) => void): void
 }
 
 /** 设置页标题旁的公开项目入口，和归档管理器保持一致。 */
@@ -2197,6 +2202,26 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     for (const listener of lexiconListeners) listener()
   }), 'agency-agents: catalog changes')
   if (typeof remote.getTeams === 'function') void refreshTeams(remote as TeamRemote).catch((error: unknown) => console.warn('[agency-agents] 专家团预加载失败：', error))
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['uiConversation'], (scope) => {
+      const uiConversation = scope.uiConversation
+      if (uiConversation === undefined) return
+      const register = () => registerAgencyTeamUserText({
+        uiConversation,
+        slots: ctx.slots as unknown as UserTextRegistrationOptions['slots'],
+        remote: remote as TeamRemote,
+        getRawLocale: getRawLocaleActive,
+        getTeamLocale,
+        subscribeLocale: (listener) => ctx.locale.subscribe(listener),
+        t,
+      })
+      if (typeof scope.effect === 'function') {
+        scope.effect(register, 'agency-agents: team user-text')
+      } else {
+        ctx.effect(register, 'agency-agents: team user-text')
+      }
+    })
+  }
   await readEnabled(remote).catch((error: unknown) => console.warn('[agency-agents] 初始名册读取失败，设置页可重试：', error))
   ctx.effect(() => {
     const names = installNativeTeamNames(async () => {

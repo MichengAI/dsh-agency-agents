@@ -153,3 +153,17 @@ export function Modal({ open = true, onClose, title, closeLabel, description, ch
     ),
   )
 }
+
+/** 对齐宿主 ReferenceChip 的最小桩，供浏览器测试打包与单测使用。 */
+export function ReferenceChip({ appearance, label, title, onActivate, contextMenuProps }: {
+  appearance: 'session' | 'file' | 'folder' | 'skill' | 'command'
+  label: string
+  title: string
+  onActivate?: () => void
+  contextMenuProps?: Pick<React.HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
+}) {
+  const props = { ...contextMenuProps, 'data-ref-chip': appearance, title }
+  return onActivate === undefined
+    ? React.createElement('span', props, label)
+    : React.createElement('button', { ...props, type: 'button', onClick: onActivate }, label)
+}

@@ -104,4 +104,12 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
     disabled?: boolean
     children?: ReactNode
   }): ReactElement
+
+  export function ReferenceChip(props: {
+    appearance: 'session' | 'file' | 'folder' | 'skill' | 'command'
+    label: string
+    title: string
+    onActivate?: () => void
+    contextMenuProps?: Pick<import('react').HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
+  }): ReactElement
 }
