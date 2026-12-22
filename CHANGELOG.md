@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2] - 2026-12-22
+
+- **Fixed sent expert team references displaying as raw tags** ([#55](https://github.com/MichengAI/dsh-agency-agents/issues/55), thanks @DingLiPlus):
+  - **Readable chips in sent messages**: Expert team references inserted from the composer or suggestion cards now render as native host reference chips (for example, `Expert teams · Technical Review Team`) in sent user messages and queue previews instead of raw `<agency-team id="..." />` tags, including after page reloads;
+  - **Live updates and intact team recognition**: Message content sent to the model and stored in session history remains unchanged so team routing and cross-locale matching keep working as before; chip labels update live when switching host language or renaming a team, and loading or deleted custom teams fall back to the generic `Expert teams` label;
+  - **Safe handling of plain text**: Only valid built-in and custom expert team tags are rendered as chips, while malformed or unknown tags stay untouched as plain text.
+
 ## [1.6.1] - 2026-12-19
 
 - **More reliable cancellation and cleanup when summoning experts** ([#54](https://github.com/MichengAI/dsh-agency-agents/pull/54), thanks @zeki520):
