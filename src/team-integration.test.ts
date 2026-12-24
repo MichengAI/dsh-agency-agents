@@ -339,7 +339,7 @@ describe('专家团宿主与远端集成', () => {
       on: () => () => undefined,
       subagents: {
         getProvider: () => ({
-          capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true },
+          capabilities: { agentOptions: true, agentPreset: true, depthLimit: true },
         }),
         startActivation: async (spec: Record<string, unknown>) => {
           starts.push(spec)
@@ -698,11 +698,13 @@ describe('专家团宿主与远端集成', () => {
     expect(() => {
       box.teammate.tools.restrict({ deny: [...EXPERT_TOOL_DENY] })
     }).not.toThrow()
-    // 兼容 0.2.3-alpha.3+ (registered) 与早期版本 (get)：验证 restrict 生效且未误伤 read_file / send_message
+    // 兼容 0.4.0-alpha.1+ (getRegistration)、0.2.3-alpha.3~0.3.0-rc.5 (registered) 与早期版本 (get)：验证 restrict 生效且未误伤 read_file / send_message
     const inspectTool = (name: string) =>
-      typeof box.teammate.tools.registered === 'function'
-        ? box.teammate.tools.registered(name, box.teammateAgent)
-        : box.teammate.tools.get(name, box.teammateAgent)
+      typeof box.teammate.tools.getRegistration === 'function'
+        ? box.teammate.tools.getRegistration(name, box.teammateAgent)
+        : typeof box.teammate.tools.registered === 'function'
+          ? box.teammate.tools.registered(name, box.teammateAgent)
+          : box.teammate.tools.get(name, box.teammateAgent)
     for (const denied of EXPERT_TOOL_DENY) {
       expect(inspectTool(denied)).toBeUndefined()
     }

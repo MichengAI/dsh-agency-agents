@@ -826,7 +826,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async () => {
           markPublished()
           return {
@@ -878,7 +878,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async (spec: Record<string, unknown>) => {
           startOptions = spec
           return {
@@ -916,7 +916,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async (spec: Record<string, unknown>) => {
           startOptions = spec
           return {
@@ -1008,7 +1008,7 @@ describe('summon_expert', () => {
     const chatAgent = { session: { header: {} } }
     const chatStep = { declarations: [{ name: 'web_search' }, { name: 'web_fetch' }] }
 
-    // chat 预设下虽然 tools.registered 仍能读到全局注册表，但不得向模型注入专家/团队调用指令
+    // chat 预设下虽然 tools.registered / tools.getRegistration 仍能读到全局注册表，但不得向模型注入专家/团队调用指令
     expect(expertsText({ agent: chatAgent, toolStep: chatStep })).toBe('')
     expect(teamsText({ agent: chatAgent, toolStep: chatStep })).toBe('')
     expect(expertsText({ agent: chatAgent })).toBe('')
@@ -1145,7 +1145,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: false } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: false } }),
         startActivation: async () => { throw new Error('must not start') },
       },
       systemPrompt: { section: () => undefined },
@@ -1170,7 +1170,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async () => { throw new Error('provider start reached') },
       },
       systemPrompt: { section: () => undefined },
@@ -1198,7 +1198,7 @@ describe('summon_expert', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async () => ({
           result: Promise.resolve({ output: [{ type: 'text', text: 'partial result' }], stopReason: 'cancelled' }),
           dispose: async () => undefined,
@@ -1705,8 +1705,8 @@ describe('专家库目标稿样式契约', () => {
 })
 
 describe('@ 菜单分组标题本地化', () => {
-  it("DSH peer 与 engines 开放 >=0.2.2-rc.2 <0.4.0-0 宿主支持范围", () => {
-    const range = ">=0.2.2-rc.2 <0.4.0-0";
+  it("DSH peer 与 engines 开放 >=0.2.2-rc.2 <0.5.0-0 宿主支持范围", () => {
+    const range = ">=0.2.2-rc.2 <0.5.0-0";
     expect((PACKAGE_MANIFEST.engines as any)?.dsh).toBe(range);
     const peers = PACKAGE_MANIFEST.peerDependencies;
     expect(peers?.["@deepseek-ai/dsh"]).toBe(range);
@@ -1733,7 +1733,7 @@ describe('@ 菜单分组标题本地化', () => {
     expect(PACKAGE_MANIFEST.packageManager).toBe('pnpm@11.22.0')
   })
 
-  it('DSH 开发依赖固定为 0.3.0-rc.4', () => {
+  it('DSH 开发依赖固定为 0.4.0-alpha.1', () => {
     // CI 宿主矩阵会把基线改写为目标版本，此时只要求各宿主包版本一致。
     const matrixHost = process.env.DSH_HOST_MATRIX
     const versions = new Set<string>()
@@ -1742,14 +1742,14 @@ describe('@ 菜单分组标题本地化', () => {
         // dsh-error 自 0.2.2-rc.2 才发布，矩阵在更早版本上保留基线值。
         if (name === '@deepseek-ai/dsh-error') continue
         versions.add(version)
-        if (!matrixHost) expect(version).toBe('0.3.0-rc.4')
+        if (!matrixHost) expect(version).toBe('0.4.0-alpha.1')
       }
     }
     if (matrixHost) {
       expect(versions.size).toBe(1)
       return
     }
-    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.3.0-rc.4')
+    expect(PACKAGE_MANIFEST.devDependencies?.['@deepseek-ai/dsh-client-ui-primitives']).toBe('0.4.0-alpha.1')
   })
 
   it('Cordis 4.2+ 下 root 重构为 Symbol 且直接访问 ctx.root 抛错时仍能正常解析或平稳降级', () => {
@@ -2241,7 +2241,7 @@ describe('summon_experts', () => {
     const ctx = {
       tools: { register: (tool: unknown) => tools.push(tool) },
       subagents: {
-        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true } }),
+        getProvider: () => ({ capabilities: { agentOptions: true, agentPreset: true, depthLimit: true } }),
         startActivation: async (spec: { label?: string }) => {
           if (spec.label === 'Historian') {
             return {

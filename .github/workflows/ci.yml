@@ -94,9 +94,9 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      # 宿主支持矩阵：>=0.2.2-rc.2 <0.4.0-0
+      # 宿主支持矩阵：>=0.2.2-rc.2 <0.5.0-0
       matrix:
-        dsh: [0.2.2-rc.2, 0.2.2-rc.5, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4]
+        dsh: [0.2.2-rc.2, 0.2.2-rc.5, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.1]
     env:
       DSH_HOST_MATRIX: '1'
     steps:

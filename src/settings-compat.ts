@@ -289,14 +289,19 @@ export function getAgencyEntryLocation(settings?: { entryLocation?: unknown; sid
   })
 }
 
-/** 兼容 DSH 0.2.2-rc.2~0.2.3-alpha.2（三参 get）与 0.2.3-alpha.3+（两参 get / registered）的最小工具查询接口。 */
+/** 兼容 DSH 0.2.2-rc.2~0.2.3-alpha.2（三参 get）、0.2.3-alpha.3~0.3.0-rc.5（两参 get / registered）与 0.4.0-alpha.1+（getRegistration）的最小工具查询接口。 */
 export interface ToolsLookupLike {
   get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
+  getRegistration?: (name: string, agent?: unknown) => unknown
   registered?: (name: string, agent?: unknown) => unknown
 }
 
 export function hasToolLookupMethod(tools: ToolsLookupLike | undefined): tools is ToolsLookupLike {
-  return tools !== undefined && (typeof tools.get === 'function' || typeof tools.registered === 'function')
+  return tools !== undefined && (
+    typeof tools.get === 'function'
+    || typeof tools.getRegistration === 'function'
+    || typeof tools.registered === 'function'
+  )
 }
 
 function isToolRegistryUnavailableError(error: unknown): boolean {
@@ -311,7 +316,7 @@ const warnedToolLookupErrors = new WeakMap<object, Set<string>>()
 
 function warnUnexpectedToolLookupOnce(
   tools: ToolsLookupLike,
-  method: 'get' | 'registered',
+  method: 'get' | 'getRegistration' | 'registered',
   toolName: string,
   error: unknown,
 ): void {
@@ -339,8 +344,8 @@ function warnUnexpectedToolLookupOnce(
  * 检查指定工具对当前 `agent` 是否可见。
  * - 先调用 `tools.get`：仅在老宿主显式传入 `toolSet` 时走 3 参签名，避免向 2 参路径传入多余实参；
  * - 仅在无 `tools.get`、`get` 抛出 `ToolRegistryUnavailableError`（无 root 上下文），或 PTC 模式（`toolSet === undefined` 且 `get('run_code', agent)` 有返回）时，
- *   继续通过 `tools.registered` 检查分层注册与 `tools.restrict()` 限制后的可见性；
- * - 在 `0.3.0-rc.3` `chat` 等按 `Config.allow` 白名单裁剪的原生预设下，`tools.get` 正常返回 `undefined` 且无 `run_code`，禁止回退到未过滤的 `tools.registered`；
+ *   继续通过 `tools.getRegistration`（`0.4.0-alpha.1+` 公开方法）或 `tools.registered`（`0.2.3-alpha.3 ~ 0.3.0-rc.5`）检查分层注册与 `tools.restrict()` 限制后的可见性；
+ * - 在 `0.3.0-rc.3` `chat` 等按 `Config.allow` 白名单裁剪的原生预设下，`tools.get` 正常返回 `undefined` 且无 `run_code`，禁止回退到未过滤的注册表查询；
  * - 对非 `ToolRegistryUnavailableError` 的意外异常按实例去重输出 warn 诊断日志，避免排障时静默吞错或每步重复刷屏。
  */
 export function isHostToolVisible(
@@ -350,6 +355,11 @@ export function isHostToolVisible(
   toolSet?: unknown,
 ): boolean {
   if (tools === undefined) return false
+  const fallbackMethod = typeof tools.getRegistration === 'function'
+    ? 'getRegistration'
+    : typeof tools.registered === 'function'
+      ? 'registered'
+      : undefined
   let allowRegisteredFallback = typeof tools.get !== 'function'
   if (typeof tools.get === 'function') {
     try {
@@ -357,7 +367,7 @@ export function isHostToolVisible(
         ? tools.get(toolName, agent, toolSet)
         : tools.get(toolName, agent)
       if (found !== undefined) return true
-      if (toolSet === undefined && toolName !== 'run_code' && typeof tools.registered === 'function') {
+      if (toolSet === undefined && toolName !== 'run_code' && fallbackMethod !== undefined) {
         allowRegisteredFallback = tools.get('run_code', agent) !== undefined
       }
     } catch (error) {
@@ -368,11 +378,11 @@ export function isHostToolVisible(
       }
     }
   }
-  if (allowRegisteredFallback && toolSet === undefined && typeof tools.registered === 'function') {
+  if (allowRegisteredFallback && toolSet === undefined && fallbackMethod !== undefined) {
     try {
-      return tools.registered(toolName, agent) !== undefined
+      return tools[fallbackMethod]!(toolName, agent) !== undefined
     } catch (error) {
-      warnUnexpectedToolLookupOnce(tools, 'registered', toolName, error)
+      warnUnexpectedToolLookupOnce(tools, fallbackMethod, toolName, error)
       return false
     }
   }

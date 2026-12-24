@@ -424,14 +424,22 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       model: 'kimi-k3-pro',
     })
 
-    // DSH 0.2.3-alpha.3+ 通过 agent.model.current() 读取最新路线并覆盖创建期 options
+    // DSH 0.2.3-alpha.3+ / 0.4.0-alpha.1+ 通过 agent.model.current() 读取最新路线并覆盖创建期 options，同时保留 maxTokens
     const alpha3Agent = {
-      options: { provider: 'kimi', model: 'kimi-k3-pro', reasoningEffort: 'high' as AgentOptions['reasoningEffort'] },
+      options: { provider: 'kimi', model: 'kimi-k3-pro', reasoningEffort: 'high' as AgentOptions['reasoningEffort'], maxTokens: 4096 },
       model: { current: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) },
     }
     expect(readParentAgentOptions(alpha3Agent)).toEqual({
       provider: 'deepseek',
       model: 'deepseek-chat',
+      maxTokens: 4096,
+    })
+    // model.current() 返回 undefined（父 Agent 无完整模型选择）时剥离创建期过期路线但保留 maxTokens
+    expect(readParentAgentOptions({
+      options: { provider: 'kimi', model: 'kimi-k3-pro', reasoningEffort: 'high' as AgentOptions['reasoningEffort'], maxTokens: 2048 },
+      model: { current: () => undefined },
+    })).toEqual({
+      maxTokens: 2048,
     })
     expect(readParentAgentOptions({
       options: { provider: 'kimi', model: 'kimi-k3-pro' },
@@ -461,13 +469,37 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       },
     }, { id: 'a1' })).toBe(true)
 
-    // PTC 模式下 get('list_subagent_models') 正常返回 undefined（根只暴露 run_code），须继续检查 registered
+    // PTC 模式下 get('list_subagent_models') 正常返回 undefined（根只暴露 run_code），须继续检查 registered / getRegistration
     expect(hasRouteDiscoveryTool({
       tools: {
         get: (name: string) => (name === 'run_code' ? { name } : undefined),
         registered: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
       },
     }, { id: 'a1' })).toBe(true)
+
+    // 0.4.0-alpha.1+ 使用公开 getRegistration 替代 private registered，且同时存在时优先使用 getRegistration
+    const shadowedRegistered = vi.fn(() => ({ name: 'list_subagent_models' }))
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: (name: string) => (name === 'run_code' ? { name } : undefined),
+        getRegistration: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+        registered: shadowedRegistered,
+      },
+    }, { id: 'a1' })).toBe(true)
+    expect(shadowedRegistered).not.toHaveBeenCalled()
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: () => { throw Object.assign(new Error('no root'), { code: 'TOOL_REGISTRY_UNAVAILABLE' }) },
+        getRegistration: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+      },
+    }, { id: 'a1' })).toBe(true)
+    // 0.4.0-alpha.1+ 受限原生预设（无 run_code）禁止回退 getRegistration
+    expect(hasRouteDiscoveryTool({
+      tools: {
+        get: (name: string) => (name === 'web_search' || name === 'web_fetch' ? { name } : undefined),
+        getRegistration: (name: string) => (name === 'list_subagent_models' ? { name } : undefined),
+      },
+    }, { id: 'a1' })).toBe(false)
 
     // 0.3.0-rc.3 chat 等受限原生预设（allow: [web_search, web_fetch]）：get 返回 undefined 且无 run_code，禁止回退 registered
     expect(hasRouteDiscoveryTool({
@@ -485,14 +517,23 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       },
     }, { id: 'a1' })).toBe(false)
 
-    // 老宿主显式传入 toolSet 时透传 3 参 get，且不再越过 toolSet 准入回退 registered
+    // 老宿主显式传入 toolSet 时透传 3 参 get，且不再越过 toolSet 准入回退 getRegistration / registered
     const legacySet = { id: 'step-set' }
     const legacyGet = vi.fn((name: string, _agent?: unknown, set?: unknown) => (
       name === 'list_subagent_models' && set === legacySet ? { name } : undefined
     ))
+    const legacyGetRegistration = vi.fn(() => ({ name: 'list_subagent_models' }))
     const legacyRegistered = vi.fn(() => ({ name: 'list_subagent_models' }))
-    expect(hasRouteDiscoveryTool({ tools: { get: legacyGet, registered: legacyRegistered } }, { id: 'a1' }, legacySet)).toBe(true)
+    expect(hasRouteDiscoveryTool({ tools: { get: legacyGet, getRegistration: legacyGetRegistration, registered: legacyRegistered } }, { id: 'a1' }, legacySet)).toBe(true)
     expect(legacyGet).toHaveBeenCalledWith('list_subagent_models', { id: 'a1' }, legacySet)
+    expect(legacyGetRegistration).not.toHaveBeenCalled()
+    expect(legacyRegistered).not.toHaveBeenCalled()
+
+    // P2-2: toolSet 非空且 get 返回 undefined 时同样禁止越权回退 getRegistration / registered
+    const legacyMissGet = vi.fn(() => undefined)
+    expect(hasRouteDiscoveryTool({ tools: { get: legacyMissGet, getRegistration: legacyGetRegistration, registered: legacyRegistered } }, { id: 'a1' }, legacySet)).toBe(false)
+    expect(legacyMissGet).toHaveBeenCalledWith('list_subagent_models', { id: 'a1' }, legacySet)
+    expect(legacyGetRegistration).not.toHaveBeenCalled()
     expect(legacyRegistered).not.toHaveBeenCalled()
 
     // ctx.tools 缺少查询方法（空对象）时回退到 agent.ctx.tools
@@ -527,6 +568,18 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       expect(hasRouteDiscoveryTool({ tools: ptcFailingTools }, { id: 'a1' })).toBe(false)
       expect(hasRouteDiscoveryTool({ tools: ptcFailingTools }, { id: 'a1' })).toBe(false)
       expect(warnSpy).toHaveBeenCalledTimes(2)
+
+      // P2-1: getRegistration 抛错时必须 fail-closed 返回 false、去重输出 warn，且不得二次回退 registered
+      const regFallbackSpy = vi.fn(() => ({ name: 'list_subagent_models' }))
+      const ptcGetRegFailingTools = {
+        get: (name: string) => (name === 'run_code' ? { name } : undefined),
+        getRegistration: () => { throw new Error('broken getRegistration') },
+        registered: regFallbackSpy,
+      }
+      expect(hasRouteDiscoveryTool({ tools: ptcGetRegFailingTools }, { id: 'a1' })).toBe(false)
+      expect(hasRouteDiscoveryTool({ tools: ptcGetRegFailingTools }, { id: 'a1' })).toBe(false)
+      expect(warnSpy).toHaveBeenCalledTimes(3)
+      expect(regFallbackSpy).not.toHaveBeenCalled()
 
       // 超过 32 种不同异常后只追加一条抑制提示，后续错误不再刷屏
       warnSpy.mockClear()

@@ -5,15 +5,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const version = process.argv[2];
-if (!/^0\.(?:2|3)\.[0-9]+(?:-(?:rc|alpha)\.[0-9]+)?$/.test(version ?? '')) {
-  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.2 或 0.3.0-rc.3），实际收到：${version}`);
+if (!/^0\.(?:2|3|4)\.[0-9]+(?:-(?:rc|alpha)\.[0-9]+)?$/.test(version ?? '')) {
+  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.2 或 0.4.0-alpha.1），实际收到：${version}`);
 }
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifestPath = join(root, 'package.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-// DSH 里程碑宿主配套的 Cordis 与 Schemastery 工具链版本（只覆盖里程碑 RC，中间 alpha/rc 不再回跑）。
+// DSH 里程碑宿主配套的 Cordis 与 Schemastery 工具链版本（只覆盖里程碑 RC 与当前目标 alpha，中间 alpha/rc 不再回跑）。
 const TOOLCHAIN_BY_VERSION = {
   '0.2.2-rc.2': { cordis: '4.1.0', schemastery: '3.19.0' },
   '0.2.2-rc.5': { cordis: '4.1.0', schemastery: '3.19.0' },
@@ -21,6 +21,8 @@ const TOOLCHAIN_BY_VERSION = {
   '0.3.0-rc.2': { cordis: '4.2.0', schemastery: '3.20.0' },
   '0.3.0-rc.3': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.3.0-rc.4': { cordis: '4.2.1', schemastery: '3.20.1' },
+  '0.3.0-rc.5': { cordis: '4.2.1', schemastery: '3.20.1' },
+  '0.4.0-alpha.1': { cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
 };
 
 const toolchain = TOOLCHAIN_BY_VERSION[version];

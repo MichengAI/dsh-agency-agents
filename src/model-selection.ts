@@ -10,7 +10,6 @@
  */
 
 import type { AgentOptions } from '@deepseek-ai/dsh-agent'
-import { parentAgentOptionsForDelegation } from '@deepseek-ai/dsh-subagent'
 import { formatHost, localizedExpertName, type AgencyLocale } from './i18n.js'
 import { hasToolLookupMethod, isHostToolVisible, type ToolsLookupLike } from './settings-compat.js'
 import { teamText, type TeamLocale } from './team-i18n.js'
@@ -194,10 +193,10 @@ function mergeStrippingRoute(
 
 /**
  * 读取当前父会话的有效模型选项。
- * `Agent.model.current()` 在 `0.2.3-alpha.2` 已存在，宿主 `parentAgentOptionsForDelegation` 则自 `0.2.3-alpha.3` 起
- * 改读 `agent.model.current()`（`0.2.2-rc.2 ~ 0.2.3-alpha.2` 读 `session.requestHeader()?.config`）。
- * 此处按特征探测优先调用宿主 helper；当跨版本或轻量测试对象缺少 `session` / `model` 导致 helper 抛错时，
- * 复刻宿主剥离创建期路线字段并铺开活动配置的行为，再在不可读时回退 `agent.options`。
+ * - `0.4.0-alpha.1` 起 `@deepseek-ai/dsh-subagent` 移除了 `parentAgentOptionsForDelegation`，
+ *   官方指南要求改读 `parent.model.current()` 并保留 `parent.options.maxTokens` 等创建期控制项；
+ * - `0.2.3-alpha.3 ~ 0.3.0-rc.5` 上原 helper 内部同样只是剥离创建期路线字段并铺开 `parent.model.current()`；
+ * - `0.2.2-rc.2 ~ 0.2.3-alpha.2`（无 `model.current()`）则回退读取 `session.requestHeader()?.config`。
  */
 export function readParentAgentOptions(agent: unknown): AgentOptions {
   if (agent === undefined || agent === null || typeof agent !== 'object') return {}
@@ -205,34 +204,18 @@ export function readParentAgentOptions(agent: unknown): AgentOptions {
   const created = record.options ?? {}
   if (typeof record.model?.current === 'function') {
     try {
-      return parentAgentOptionsForDelegation({
-        options: created,
-        model: record.model,
-        ...(record.session === undefined ? {} : { session: record.session }),
-      } as unknown as Parameters<typeof parentAgentOptionsForDelegation>[0])
+      const current = record.model.current()
+      return current !== undefined ? mergeStrippingRoute(created, current) : mergeStrippingRoute(created, {})
     } catch {
-      try {
-        const current = record.model.current()
-        if (current !== undefined) return mergeStrippingRoute(created, current)
-      } catch {
-        return { ...created }
-      }
       return { ...created }
     }
   }
   if (typeof record.session?.requestHeader === 'function') {
     try {
-      return parentAgentOptionsForDelegation({
-        options: created,
-        session: record.session,
-      } as unknown as Parameters<typeof parentAgentOptionsForDelegation>[0])
+      const header = record.session.requestHeader()
+      if (header?.config !== undefined) return mergeStrippingRoute(created, header.config)
+      return { ...created }
     } catch {
-      try {
-        const header = record.session.requestHeader()
-        if (header?.config !== undefined) return mergeStrippingRoute(created, header.config)
-      } catch {
-        return { ...created }
-      }
       return { ...created }
     }
   }

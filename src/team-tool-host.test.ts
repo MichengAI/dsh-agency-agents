@@ -49,6 +49,18 @@ function readRuntimeSchemas(runtime: any): Array<{ name: string; description: un
   }))
 }
 
+function createTestSystemPrompt(ctx: any): InstanceType<typeof SystemPrompt> {
+  const dict = (SystemPrompt as { Config?: { dict?: Record<string, { meta?: { volatile?: boolean } }> } }).Config?.dict
+  const volatileOrPlain = <T,>(key: string, value: T) => (dict?.[key]?.meta?.volatile === true ? { get: () => value } : value)
+  return new SystemPrompt(ctx, {
+    includeHarnessIdentity: volatileOrPlain('includeHarnessIdentity', false),
+    includeRuntimeContext: volatileOrPlain('includeRuntimeContext', false),
+    toolOrder: volatileOrPlain('toolOrder', undefined),
+    personaPrefix: { get: () => '' },
+    personaSuffix: { get: () => '' },
+  } as unknown as ConstructorParameters<typeof SystemPrompt>[1])
+}
+
 describe('真实宿主工具注册与模型提示组装', () => {
   it('locale 晚于插件激活时把初始 en 快照纠正为 zh，无需工具扫描或设置面板', async () => {
     const ctx = new Context()
@@ -81,12 +93,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
 
   it('批量 schema 扫描不重新投影设置，语言事件合并刷新并避免同步重入', async () => {
     const ctx = new Context()
-    new SystemPrompt(ctx, {
-      includeHarnessIdentity: false,
-      includeRuntimeContext: false,
-      personaPrefix: { get: () => '' },
-      personaSuffix: { get: () => '' },
-    } as unknown as ConstructorParameters<typeof SystemPrompt>[1])
+    createTestSystemPrompt(ctx)
     const runtime = new ToolRuntime(ctx)
     mountTestToolRoot(ctx, runtime)
     let preference = 'en'
@@ -148,12 +155,7 @@ describe('真实宿主工具注册与模型提示组装', () => {
 
   it('同一注册工具在中英切换后刷新模型可见工具与参数说明', async () => {
     const ctx = new Context()
-    const prompt = new SystemPrompt(ctx, {
-      includeHarnessIdentity: false,
-      includeRuntimeContext: false,
-      personaPrefix: { get: () => '' },
-      personaSuffix: { get: () => '' },
-    } as unknown as ConstructorParameters<typeof SystemPrompt>[1])
+    const prompt = createTestSystemPrompt(ctx)
     const runtime = new ToolRuntime(ctx)
     mountTestToolRoot(ctx, runtime)
     let locale: 'zh' | 'en' = 'zh'
