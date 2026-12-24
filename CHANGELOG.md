@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.3] - 2026-12-24
+
+- **Added compatibility with DeepSeek Harness `0.4.0-alpha.1` and `0.3.0-rc.5`**:
+  - **Ready after host upgrades**: Expert summoning, expert teams, the composer quick picker, and native plugin settings all work on DeepSeek Harness `0.4.0-alpha.1` and `0.3.0-rc.5` while preserving compatibility back to `0.2.2-rc.2`. The supported host range now extends to before `0.5.0` and accepts both React 18 and React 19 environments.
+  - **Consistent model inheritance and tool visibility**: Delegated experts continue to follow the active conversation route or host default subagent model after host upgrades, and tool availability cues stay accurate under both programmatic tool mode and restricted conversation presets.
+  - **Settings preserved and docs updated**: Enabled experts, custom experts, expert teams, and native plugin settings carry over unchanged. Multilingual READMEs and the verified compatibility matrix are updated to match.
+
 ## [1.6.2] - 2026-12-22
 
 - **Fixed sent expert team references displaying as raw tags** ([#55](https://github.com/MichengAI/dsh-agency-agents/issues/55), thanks @DingLiPlus):
