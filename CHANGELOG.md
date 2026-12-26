@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.4] - 2026-12-26
+
+- **Added compatibility with DeepSeek Harness `0.4.0-alpha.2`**:
+  - **Ready after host upgrades**: Expert summoning, expert teams, the composer `@` picker, the dedicated sidebar panel, and native plugin settings all work on DeepSeek Harness `0.4.0-alpha.2` while preserving compatibility back to `0.2.2-rc.2`.
+  - **Settings preserved and docs updated**: Enabled experts, custom experts, expert teams, and native plugin settings carry over unchanged. Multilingual READMEs and the verified compatibility matrix are updated through `0.4.0-alpha.2`.
+
 ## [1.6.3] - 2026-12-24
 
 - **Added compatibility with DeepSeek Harness `0.4.0-alpha.1` and `0.3.0-rc.5`**:
