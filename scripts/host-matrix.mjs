@@ -23,7 +23,28 @@ const TOOLCHAIN_BY_VERSION = {
   '0.3.0-rc.4': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.3.0-rc.5': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.4.0-alpha.1': { cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
+  '0.4.0-alpha.2': { cordis: '4.2.2-alpha.4', schemastery: '3.20.2-alpha.4' },
 };
+
+// 仅在目标宿主代际起才独立发布的开发依赖（如类型转导出包），在更早矩阵档位必须移除以避免 404。
+const OPTIONAL_DEV_DEPS_MIN_VERSION = {
+  '@deepseek-ai/dsh-client-input-trigger': '0.4.0-alpha.2',
+};
+
+function compareDshVersion(left, right) {
+  const parse = (input) => {
+    const match = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|rc)\.(\d+))?$/.exec(input);
+    if (!match) throw new Error(`无法比较的 DSH 版本格式：${input}`);
+    const rank = match[4] === undefined ? 2 : match[4] === 'rc' ? 1 : 0;
+    return [Number(match[1]), Number(match[2]), Number(match[3]), rank, Number(match[5] ?? 0)];
+  };
+  const a = parse(left);
+  const b = parse(right);
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
 
 const toolchain = TOOLCHAIN_BY_VERSION[version];
 if (!toolchain) {
@@ -33,6 +54,13 @@ if (!toolchain) {
 }
 
 const dev = manifest.devDependencies ?? {};
+const removed = [];
+for (const [name, minVersion] of Object.entries(OPTIONAL_DEV_DEPS_MIN_VERSION)) {
+  if (name in dev && compareDshVersion(version, minVersion) < 0) {
+    delete dev[name];
+    removed.push(name);
+  }
+}
 const aligned = [];
 for (const name of Object.keys(dev)) {
   if (!name.startsWith('@deepseek-ai/dsh')) continue;
@@ -51,6 +79,7 @@ if (manifest.overrides) {
 
 manifest.devDependencies = dev;
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+const removedNote = removed.length > 0 ? `；已移除旧宿主不存在的可选开发依赖：${removed.join(', ')}` : '';
 console.log(
-  `已对齐 ${aligned.length} 个开发依赖到 DSH ${version}（Cordis ${toolchain.cordis} / Schemastery ${toolchain.schemastery}）`,
+  `已对齐 ${aligned.length} 个开发依赖到 DSH ${version}（Cordis ${toolchain.cordis} / Schemastery ${toolchain.schemastery}）${removedNote}`,
 );
