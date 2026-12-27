@@ -24,6 +24,7 @@ const TOOLCHAIN_BY_VERSION = {
   '0.3.0-rc.5': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.4.0-alpha.1': { cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
   '0.4.0-alpha.2': { cordis: '4.2.2-alpha.4', schemastery: '3.20.2-alpha.4' },
+  '0.4.0-rc.1': { cordis: '4.3.0', schemastery: '3.21.0' },
 };
 
 // 仅在目标宿主代际起才独立发布的开发依赖（如类型转导出包），在更早矩阵档位必须移除以避免 404。
