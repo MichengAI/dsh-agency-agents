@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.6.7] - 2026-12-30
+
+- **Removed obsolete AgenticBTC integration from the Chinese Accounts Payable Agent** ([#57](https://github.com/MichengAI/dsh-agency-agents/issues/57), thanks @BlueGene89):
+  - **Vendor-agnostic payment guidance**: Removed the deprecated AgenticBTC installation command, API key setup, vendor-specific payment calls, and external links from the Chinese Accounts Payable Agent persona, aligning it with generic `payments.*` examples, pre-payment vendor and spend-limit checks, and per-currency completed payment summaries;
+  - **English parity**: Updated the English persona with the latest upstream validation and reporting improvements so both languages match.
+- **Expanded and updated the bundled expert library to 335 specialists**:
+  - **4 new engineering experts (bilingual)**: Added **Electrical Engineer**, **FEA & Abaqus Engineer**, **Embedded Algorithm Engineer**, and **Embedded Application Engineer** in both English and Chinese;
+  - **Refreshed personas across both languages**: Synced latest updates from both upstream catalogs and refreshed Chinese personas for **Customer Service**, **Sales Outreach**, **Bilibili Content Strategist**, and **China Network Engineer** so each role matches its name and description;
+  - **Updated counts and attribution**: Updated expert counts and division summaries across multilingual READMEs and synced upstream license attribution.
+
 ## [1.6.6] - 2026-12-29
 
 - **Added compatibility with DeepSeek Harness `0.4.0-rc.2`**:
