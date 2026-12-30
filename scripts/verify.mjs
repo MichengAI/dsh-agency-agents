@@ -111,7 +111,7 @@ try {
 
 const defaultConfig = z.resolve({}, plugin.Config)[0]
 const bundledExperts = await plugin.loadCatalog(plugin.resolveCatalogRoot(''), defaultConfig.divisions)
-check('内置智能体总数为 331', bundledExperts.size === 331, `实际为 ${bundledExperts.size}`)
+check('内置智能体总数为 335', bundledExperts.size === 335, `实际为 ${bundledExperts.size}`)
 const bundledDivisions = new Set([...bundledExperts.values()].map((expert) => expert.division))
 check('22 个标准分区均包含内置智能体', defaultConfig.divisions.length === 22 && defaultConfig.divisions.every((division) => bundledDivisions.has(division)))
 const missingZh = [...bundledExperts.keys()].filter((slug) => plugin.ZH_NAME?.[slug] === undefined)

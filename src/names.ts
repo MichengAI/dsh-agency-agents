@@ -383,4 +383,8 @@ export const ZH_NAME: Readonly<Record<string, string>> = {
   'marketing-search-growth-orchestrator': '搜索增长编排器',
   'product-dx-engineer': '开发者体验工程师',
   'specialized-focus-music-architect': '专注音乐架构师',
+  'engineering-electrical-engineer': '电气工程师',
+  'engineering-fea-abaqus-engineer': 'FEA 与 Abaqus 仿真工程师',
+  'engineering-embedded-algorithm-engineer': '嵌入式算法工程师',
+  'engineering-embedded-application-engineer': '嵌入式应用工程师',
 }

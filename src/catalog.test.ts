@@ -21,9 +21,13 @@ async function readPersona(locale: 'en' | 'zh', division: string, slug: string):
 }
 
 describe('内置专家名册', () => {
-  it('融合参考库中的 331 位正式专家，且不包含文档与流程模板', () => {
+  it('融合参考库中的 335 位正式专家，且不包含文档与流程模板', () => {
     const slugs = new Set(ROSTER.map((expert) => expert.slug))
-    expect(ROSTER).toHaveLength(331)
+    expect(ROSTER).toHaveLength(335)
+    expect(slugs.has('engineering-electrical-engineer')).toBe(true)
+    expect(slugs.has('engineering-fea-abaqus-engineer')).toBe(true)
+    expect(slugs.has('engineering-embedded-algorithm-engineer')).toBe(true)
+    expect(slugs.has('engineering-embedded-application-engineer')).toBe(true)
     expect(slugs.has('engineering-knowledge-graph-engineer')).toBe(true)
     expect(slugs.has('specialized-master-plan-architect')).toBe(true)
     expect(slugs.has('research-synthesist')).toBe(true)
@@ -46,7 +50,7 @@ describe('内置专家名册', () => {
     expect(new Set(englishNames).size).toBe(englishNames.length)
   })
 
-  it('331 位专家均有纯英文名称、简介和 persona', async () => {
+  it('335 位专家均有纯英文名称、简介和 persona', async () => {
     const invalidNames = ROSTER.filter((expert) => HAN_PATTERN.test(expert.nameEn)).map((expert) => expert.slug)
     const invalidDescriptions = ROSTER
       .filter((expert) => expert.descriptionEn.trim() === '' || HAN_PATTERN.test(expert.descriptionEn))
@@ -61,7 +65,7 @@ describe('内置专家名册', () => {
     expect(invalidPersonas).toEqual([])
   })
 
-  it('331 位专家均有中文显示名、中文简介和中文主导 persona', async () => {
+  it('335 位专家均有中文显示名、中文简介和中文主导 persona', async () => {
     const invalidNames = ROSTER
       .filter((expert) => !HAN_PATTERN.test(ZH_NAME[expert.slug] ?? ''))
       .map((expert) => expert.slug)

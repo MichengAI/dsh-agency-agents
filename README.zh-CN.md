@@ -6,14 +6,14 @@
 
   # DSH Agency Agents
 
-  **331 位专业智能体 · 5 个内置专家团 · 自定义协作**
+  **335 位专业智能体 · 5 个内置专家团 · 自定义协作**
 
   [简体中文](README.zh-CN.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md)
 
   [专家列表](#专家列表) · [安装](#安装) · [更新日志](CHANGELOG.zh-CN.md) · [Apache-2.0](LICENSE)
 
   [![许可证：Apache-2.0](https://img.shields.io/badge/许可证-Apache--2.0-blue.svg)](LICENSE)
-  [![内置智能体](https://img.shields.io/badge/内置智能体-331-0f766e.svg)](#专家列表)
+  [![内置智能体](https://img.shields.io/badge/内置智能体-335-0f766e.svg)](#专家列表)
   [![npm package](https://img.shields.io/npm/v/%40michengai%2Fdsh-agency-agents.svg?label=npm%20package)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![npm 下载量](https://img.shields.io/npm/dt/%40michengai%2Fdsh-agency-agents.svg?label=npm%20%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![DSH Web Plugin](https://img.shields.io/badge/DSH%20Web-Plugin-0f766e.svg)](https://github.com/MichengAI/dsh-agency-agents)
@@ -24,12 +24,12 @@
 
 ## 功能概览
 
-遇到代码审查、设计、运营或研究任务时，在 DSH 中选一位合适的专家，让它从专业角度协助你完成工作。内置 331 名专家，安装后即可选择使用。
+遇到代码审查、设计、运营或研究任务时，在 DSH 中选一位合适的专家，让它从专业角度协助你完成工作。内置 335 名专家，安装后即可选择使用。
 
 - **多端与双入口访问**：支持原有「设置 → 专家」弹窗管理，亦可在插件详情页开启主导航栏常驻「专家」大面板（960px 居中版心，彻底摆脱弹窗视口滚动限制）。
 - **自然语言对话创建（Create with AI）**：新建专家与专家团队支持「通过对话创建」双入口，自动跳转主会话预填提示词；智能体在对话中出具结构化图文预览，支持多轮自然微调，满意后经宿主原生 Ask 卡片把关，全量回填反显至编辑弹窗/抽屉（Human-in-the-Loop）。
-- **专家管理智能批量操作（Batch Actions）**：在管理筛选条右侧引入原生紧凑批量菜单。与来源、分类、状态及关键词检索动态联动，自适应提供「启用筛选 (N) / 停用筛选 (M)」及「启用全部 (331) / 停用全部」；具备二次确认与原子调度保护。
-- **331 位全领域专家名册**：涵盖工程、设计、产品、营销、法务、金融等 22 个标准分区，支持中英文关键词与拼音前缀秒级即时检索。
+- **专家管理智能批量操作（Batch Actions）**：在管理筛选条右侧引入原生紧凑批量菜单。与来源、分类、状态及关键词检索动态联动，自适应提供「启用筛选 (N) / 停用筛选 (M)」及「启用全部 (335) / 停用全部」；具备二次确认与原子调度保护。
+- **335 位全领域专家名册**：涵盖工程、设计、产品、营销、法务、金融等 22 个标准分区，支持中英文关键词与拼音前缀秒级即时检索。
 - **专家团（Teams）多角色协同**：内置 5 大高频业务团队，支持自定义最多 100 个协作团队；支持根据任务复杂度自动选择接力推进、多路并行或深度评审协作模式。
 - **会话输入框快捷召唤**：支持对话框左侧机器人按钮快速点选，或在正文中输入 `@` 快捷呼出专家及团队名册，无缝填入任务示例。
 - **原生配置接入**：支持在插件详情页直接配置入口展示位置（默认两边显示 `both`）与任务智能推荐，并基于 DSH 原生 `Config` 与 `configForms` 同步持久化至当前 profile 的 `cordis.patch.yml`。
@@ -96,7 +96,7 @@
 
 在专家管理界面的顶部筛选条右侧提供了原生「**批量操作**」下拉菜单：
 
-- **动态筛选联动**：与来源、分类、状态及关键词搜索实时联动。当有筛选条件时，自适应提供「**启用筛选 (N)**」与「**停用筛选 (M)**」，精准控制当前目标子集；无筛选时，自适应切换为「**启用全部 (331)**」与「**停用全部**」；
+- **动态筛选联动**：与来源、分类、状态及关键词搜索实时联动。当有筛选条件时，自适应提供「**启用筛选 (N)**」与「**停用筛选 (M)**」，精准控制当前目标子集；无筛选时，自适应切换为「**启用全部 (335)**」与「**停用全部**」；
 - **二次确认与并发保护**：点击后弹出模态确认对话框并显示受影响专家数量；底层采用原子调度器（`performBulkCommit`），防范弹窗停留期间外部并发写入导致的旧快照覆盖风险；仅改变专家可用范围，不自动召唤、不产生子代理。
 
 ### 输入框任务智能推荐（Task Recommendations）
@@ -230,15 +230,15 @@ dsh --profile web --dump-config
 
 ## 🎨 专家列表
 
-内置 **331 名专家，覆盖 22 个分类**。点击专家名称查看中文角色定义。
+内置 **335 名专家，覆盖 22 个分类**。点击专家名称查看中文角色定义。
 
 ### 分类导航
 
 <table width="100%">
   <tr>
-    <td width="33%">💻 <a href="#experts-engineering">工程</a> <sub>68</sub></td>
+    <td width="33%">💻 <a href="#experts-engineering">工程</a> <sub>78</sub></td>
     <td width="33%">🎨 <a href="#experts-design">设计</a> <sub>11</sub></td>
-    <td width="33%">📢 <a href="#experts-marketing">市场营销</a> <sub>43</sub></td>
+    <td width="33%">📢 <a href="#experts-marketing">市场营销</a> <sub>45</sub></td>
   </tr>
   <tr>
     <td width="33%">💰 <a href="#experts-paid-media">付费媒体</a> <sub>7</sub></td>
@@ -252,7 +252,7 @@ dsh --profile web --dump-config
   </tr>
   <tr>
     <td width="33%">🚚 <a href="#experts-supply-chain">供应链</a> <sub>4</sub></td>
-    <td width="33%">📦 <a href="#experts-product">产品</a> <sub>5</sub></td>
+    <td width="33%">📦 <a href="#experts-product">产品</a> <sub>6</sub></td>
     <td width="33%">📋 <a href="#experts-project-management">项目管理</a> <sub>7</sub></td>
   </tr>
   <tr>
@@ -261,7 +261,7 @@ dsh --profile web --dump-config
     <td width="33%">🛡️ <a href="#experts-security">安全</a> <sub>12</sub></td>
   </tr>
   <tr>
-    <td width="33%">🔬 <a href="#experts-specialized">专业</a> <sub>68</sub></td>
+    <td width="33%">🔬 <a href="#experts-specialized">专业</a> <sub>69</sub></td>
     <td width="33%">🥽 <a href="#experts-spatial-computing">空间计算</a> <sub>6</sub></td>
     <td width="33%">🎮 <a href="#experts-game-development">游戏开发</a> <sub>21</sub></td>
   </tr>
@@ -359,6 +359,10 @@ dsh --profile web --dump-config
 | 🛤️ [平台工程师](assets/agency-agents-zh/engineering/engineering-platform-engineer.md) | 内部开发者平台（IDP）、黄金路径、基础设施自助化 | 工程交付效能跃升、云原生基础设施自助化、研发标准规范化 |
 | 🛠️ [ServiceNow 平台导师](assets/agency-agents-zh/engineering/engineering-servicenow-developer-mentor.md) | ServiceNow Business Rules、Script Includes、Flow Designer、ACL 权限、开箱/客制化隔离 | ServiceNow 平台开发、复杂业务流排障、大规模工单系统性能优化 |
 | 📑 [通用文档编译器架构师](assets/agency-agents-zh/engineering/engineering-universal-document-compiler.md) | 通用文档 AST、算法化排版推断、CST 与画布双向同步 | 复杂数据排版推断、多渠道自适应出版、可视化画布与底层代码双向协同 |
+| ⚡ [电气工程师](assets/agency-agents-zh/engineering/engineering-electrical-engineer.md) | 交直流负荷与电缆/蓄电池/整流器/发电机/光伏计算、接地防雷、BOQ 审核 | 通信站点与建筑供配电设计核验、电气规范软件规则化 |
+| 🧮 [FEA 与 Abaqus 仿真工程师](assets/agency-agents-zh/engineering/engineering-fea-abaqus-engineer.md) | Abaqus Standard/Explicit、Python CAE 脚本、网格收敛、非线性接触与 V&V | 结构/热有限元仿真建模、参数化批处理与验证报告 |
+| 🧮 [嵌入式算法工程师](assets/agency-agents-zh/engineering/engineering-embedded-algorithm-engineer.md) | DSP、传感器融合、控制算法、TinyML 定点化与资源评估 | MCU/DSP 与边缘设备算法落地、回放对照与板端验证 |
+| 📟 [嵌入式应用工程师](assets/agency-agents-zh/engineering/engineering-embedded-application-engineer.md) | 业务状态机、任务通信、设备协议、掉电一致配置与升级恢复 | RTOS 与嵌入式 Linux 设备应用开发、故障注入与现场诊断 |
 
 <a id="experts-design"></a>
 

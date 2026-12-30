@@ -6,14 +6,14 @@
 
   # DSH Agency Agents
 
-  **331 specialists · 5 built-in teams · Custom collaboration**
+  **335 specialists · 5 built-in teams · Custom collaboration**
 
   [简体中文](README.zh-CN.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md)
 
   [Expert roster](#expert-roster) · [Installation](#installation) · [Changelog](CHANGELOG.md) · [Apache-2.0](LICENSE)
 
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-  [![Bundled agents](https://img.shields.io/badge/Bundled%20agents-331-0f766e.svg)](#expert-roster)
+  [![Bundled agents](https://img.shields.io/badge/Bundled%20agents-335-0f766e.svg)](#expert-roster)
   [![npm package](https://img.shields.io/npm/v/%40michengai%2Fdsh-agency-agents.svg?label=npm%20package)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![npm downloads](https://img.shields.io/npm/dt/%40michengai%2Fdsh-agency-agents.svg?label=npm%20downloads)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![DSH Web Plugin](https://img.shields.io/badge/DSH%20Web-Plugin-0f766e.svg)](https://github.com/MichengAI/dsh-agency-agents)
@@ -24,12 +24,12 @@
 
 ## Features
 
-Choose a specialist in DSH for code review, design, operations, or research. All 331 experts are bundled and ready to use after installation.
+Choose a specialist in DSH for code review, design, operations, or research. All 335 experts are bundled and ready to use after installation.
 
 - **Dual-surface access & wide layout**: Access management from **Settings → Experts** or enable the persistent primary sidebar entry to open in a dedicated 960px centered workspace view.
 - **Conversational creation with AI**: Dual-mode creation via \"Create with AI\" jumps to main chat with auto-prefilled prompts. Agents render structured Markdown previews in chat with multi-turn revisions, followed by a native host Ask interaction confirmation before pre-filling into editor modals/drawers for human-in-the-loop review.
-- **Smart bulk batch actions**: Compact native dropdown menu in the filter bar with dynamic filter linkage for \"Enable filtered (N) / Disable filtered (M)\" and \"Enable all (331) / Disable all\", protected by confirmation dialogs and atomic scheduling.
-- **Complete roster of 331 domain experts**: Covers 22 standard divisions from engineering, product, and design to marketing, sales, and legal, with instant prefix matching.
+- **Smart bulk batch actions**: Compact native dropdown menu in the filter bar with dynamic filter linkage for \"Enable filtered (N) / Disable filtered (M)\" and \"Enable all (335) / Disable all\", protected by confirmation dialogs and atomic scheduling.
+- **Complete roster of 335 domain experts**: Covers 22 standard divisions from engineering, product, and design to marketing, sales, and legal, with instant prefix matching.
 - **Multi-agent team collaboration**: 5 high-impact built-in review teams and support for up to 100 custom teams with automated handoffs, parallel execution, or debate modes.
 - **Fast invocation in composer**: Summon specialists or teams via the `@` trigger or composer picker button, instantly inserting task examples without accidental sends.
 - **Native configuration sync**: Configure entry placement (defaulting to `both`) and task suggestions directly in the plugin details card, persisted to the active profile's `cordis.patch.yml` via DSH native `Config` and `configForms`.
@@ -96,7 +96,7 @@ Create custom experts and teams directly through natural language in chat via th
 
 A native compact **Batch Actions** dropdown menu is available on the right of the filter toolbar:
 
-- **Dynamic Filter Linkage**: Dynamically adapts based on active source, category, status, and search filters. Offers **Enable filtered (N) / Disable filtered (M)** when filters are active, and smoothly switches to **Enable all (331) / Disable all** when unfiltered;
+- **Dynamic Filter Linkage**: Dynamically adapts based on active source, category, status, and search filters. Offers **Enable filtered (N) / Disable filtered (M)** when filters are active, and smoothly switches to **Enable all (335) / Disable all** when unfiltered;
 - **Confirmation & Conflict Protection**: Includes modal confirmation dialogs indicating affected expert counts, powered by atomic scheduling (`performBulkCommit`) to eliminate dirty writes caused by concurrent changes during review. Only affects availability and never auto-summons.
 
 ### Composer Task Recommendations
@@ -230,15 +230,15 @@ The parent session can also call `list_experts(division?)`, then delegate with `
 
 ## 🎨 Expert roster
 
-Browse **331 bundled experts across 22 divisions**. Select an expert name to read its English persona.
+Browse **335 bundled experts across 22 divisions**. Select an expert name to read its English persona.
 
 ### Division index
 
 <table width="100%">
   <tr>
-    <td width="33%">💻 <a href="#experts-engineering">Engineering</a> <sub>68</sub></td>
+    <td width="33%">💻 <a href="#experts-engineering">Engineering</a> <sub>78</sub></td>
     <td width="33%">🎨 <a href="#experts-design">Design</a> <sub>11</sub></td>
-    <td width="33%">📢 <a href="#experts-marketing">Marketing</a> <sub>43</sub></td>
+    <td width="33%">📢 <a href="#experts-marketing">Marketing</a> <sub>45</sub></td>
   </tr>
   <tr>
     <td width="33%">💰 <a href="#experts-paid-media">Paid Media</a> <sub>7</sub></td>
@@ -252,7 +252,7 @@ Browse **331 bundled experts across 22 divisions**. Select an expert name to rea
   </tr>
   <tr>
     <td width="33%">🚚 <a href="#experts-supply-chain">Supply Chain</a> <sub>4</sub></td>
-    <td width="33%">📦 <a href="#experts-product">Product</a> <sub>5</sub></td>
+    <td width="33%">📦 <a href="#experts-product">Product</a> <sub>6</sub></td>
     <td width="33%">📋 <a href="#experts-project-management">Project Management</a> <sub>7</sub></td>
   </tr>
   <tr>
@@ -261,7 +261,7 @@ Browse **331 bundled experts across 22 divisions**. Select an expert name to rea
     <td width="33%">🛡️ <a href="#experts-security">Security</a> <sub>12</sub></td>
   </tr>
   <tr>
-    <td width="33%">🔬 <a href="#experts-specialized">Specialized</a> <sub>68</sub></td>
+    <td width="33%">🔬 <a href="#experts-specialized">Specialized</a> <sub>69</sub></td>
     <td width="33%">🥽 <a href="#experts-spatial-computing">Spatial Computing</a> <sub>6</sub></td>
     <td width="33%">🎮 <a href="#experts-game-development">Game Development</a> <sub>21</sub></td>
   </tr>
@@ -359,6 +359,10 @@ Building the future, one commit at a time.
 | 🛤️ [Platform Engineer](assets/agency-agents/engineering/engineering-platform-engineer.md) | Internal developer platforms (IDP), golden paths, self-serve infrastructure | Scaling engineering velocity, standardizing cloud infrastructure, developer portals |
 | 🛠️ [ServiceNow Developer &amp; Mentor](assets/agency-agents/engineering/engineering-servicenow-developer-mentor.md) | ServiceNow Business Rules, Script Includes, Flow Designer, ACLs, OOTB vs custom isolation | Enterprise ServiceNow platform development, script optimization, incident troubleshooting |
 | 📑 [Universal Document Compiler](assets/agency-agents/engineering/engineering-universal-document-compiler.md) | Schema-agnostic document ASTs, algorithmic layout inference, bidirectional CST-to-canvas sync | Dynamic multi-format document authoring, universal paged publishing, visual canvas synchronization |
+| ⚡ [Electrical Engineer](assets/agency-agents/engineering/engineering-electrical-engineer.md) | Telecom/building AC &amp; -48 V DC sizing, cables, batteries, generators, earthing, BOQ review | Power system calculations, drawing/BOQ audits, software validation rules |
+| 🧮 [FEA &amp; Abaqus Engineer](assets/agency-agents/engineering/engineering-fea-abaqus-engineer.md) | Abaqus Standard/Explicit, Python CAE scripting, mesh convergence, nonlinear contact, V&amp;V | Reproducible structural/thermal FEA, parametric sweeps, validation reports |
+| 🧮 [Embedded Algorithm Engineer](assets/agency-agents/engineering/engineering-embedded-algorithm-engineer.md) | DSP, sensor fusion, control algorithms, TinyML fixed-point conversion &amp; resource budgeting | MCU/DSP/edge algorithm deployment, replay tests, on-target validation |
+| 📟 [Embedded Application Engineer](assets/agency-agents/engineering/engineering-embedded-application-engineer.md) | State machines, task IPC, device protocols, power-fail-safe config, OTA recovery | RTOS &amp; embedded Linux device apps, fault injection, field diagnostics |
 
 <a id="experts-design"></a>
 

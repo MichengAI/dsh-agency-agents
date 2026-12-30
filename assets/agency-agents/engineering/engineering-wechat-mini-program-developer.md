@@ -103,27 +103,33 @@ const request = (options) => {
  // Token expired, re-trigger login flow
  return refreshTokenAndRetry(options).then(resolve).catch(reject);
  }
- if (res.statusCode >= 200 && res.statusCode < 300) {
- resolve(res.data);
- } else {
- reject({ code: res.statusCode, message: res.data.message || 'Request failed' });
- }
- },
- fail: (err) => {
- reject({ code: -1, message: 'Network error', detail: err });
- },
- });
- });
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(res.data);
+        } else {
+          // Error bodies may be empty, plain text, or a gateway HTML page.
+          // Do not throw inside the success callback and leave the Promise pending.
+          const message = res.data && typeof res.data === 'object' &&
+            typeof res.data.message === 'string' && res.data.message
+            ? res.data.message : 'Request failed';
+          reject({ code: res.statusCode, message });
+        }
+      },
+      fail: (err) => {
+        reject({ code: -1, message: 'Network error', detail: err });
+      },
+    });
+  });
 };
 
 // WeChat login flow with server-side session
-const login = async => {
- const { code } = await wx.login;
- const { data } = await request({
- url: '/auth/wechat-login',
- method: 'POST',
- data: { code },
- });
+const login = async () => {
+  const { code } = await wx.login();
+  // request() already resolves res.data; do not unwrap a second data envelope.
+  const data = await request({
+    url: '/auth/wechat-login',
+    method: 'POST',
+    data: { code },
+  });
  wx.setStorageSync('access_token', data.access_token);
  wx.setStorageSync('refresh_token', data.refresh_token);
  return data.user;

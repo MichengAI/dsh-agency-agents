@@ -6,14 +6,14 @@
 
   # DSH Agency Agents
 
-  **331 Fachexperten · 5 integrierte Teams · Benutzerdefinierte Zusammenarbeit**
+  **335 Fachexperten · 5 integrierte Teams · Benutzerdefinierte Zusammenarbeit**
 
   [简体中文](README.zh-CN.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md)
 
   [Expertenliste](#experten-kategorien-22-divisions) · [Installation](#schnellinstallation) · [Änderungsprotokoll](CHANGELOG.md) · [Apache-2.0](LICENSE)
 
   [![Lizenz: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-  [![Integrierte Agenten-331](https://img.shields.io/badge/Agents-331-0f766e.svg)](#experten-kategorien-22-divisions)
+  [![Integrierte Agenten-335](https://img.shields.io/badge/Agents-335-0f766e.svg)](#experten-kategorien-22-divisions)
   [![npm package](https://img.shields.io/npm/v/%40michengai%2Fdsh-agency-agents.svg?label=npm%20package)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![npm Downloads](https://img.shields.io/npm/dt/%40michengai%2Fdsh-agency-agents.svg?label=downloads)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![DSH Web Plugin](https://img.shields.io/badge/DSH%20Web-Plugin-0f766e.svg)](https://github.com/MichengAI/dsh-agency-agents)
@@ -25,12 +25,12 @@
 
 ## Funktionsübersicht
 
-Wählen Sie bei Code-Reviews, Design, Betrieb oder Recherchen einen passenden Experten in DSH, der Sie professionell unterstützt. 331 Experten sind integriert und sofort einsatzbereit.
+Wählen Sie bei Code-Reviews, Design, Betrieb oder Recherchen einen passenden Experten in DSH, der Sie professionell unterstützt. 335 Experten sind integriert und sofort einsatzbereit.
 
 - **Multi-Surface & breites Layout**: Verwaltung über **Einstellungen → Experten** oder dauerhafter Seitenleistenzugang mit zentrierter 960px-Vollansicht.
 - **Erstellung im Dialog mit KI (Create with AI)**: Dialogbasierte Erstellung mit automatischer Weiterleitung zum Hauptchat und Prompt-Vorausfüllung. Strukturierte Vorschau und Bestätigung über native Ask-Karten (Human-in-the-Loop).
-- **Intelligente Stapelaktionen (Batch Actions)**: Kompaktes Dropdown-Menü in der Filterleiste mit dynamischer Verknüpfung: „Gefilterte aktivieren (N) / deaktivieren (M)“ und „Alle aktivieren (331) / deaktivieren“ mit atomarer Ausführung.
-- **Vollständiger Katalog aus 331 Domänenexperten**: 22 Standardkategorien (Entwicklung, Produkt, Design, Marketing, Recht etc.) mit sofortiger Präfixsuche.
+- **Intelligente Stapelaktionen (Batch Actions)**: Kompaktes Dropdown-Menü in der Filterleiste mit dynamischer Verknüpfung: „Gefilterte aktivieren (N) / deaktivieren (M)“ und „Alle aktivieren (335) / deaktivieren“ mit atomarer Ausführung.
+- **Vollständiger Katalog aus 335 Domänenexperten**: 22 Standardkategorien (Entwicklung, Produkt, Design, Marketing, Recht etc.) mit sofortiger Präfixsuche.
 - **Multidisziplinäre Teams (Teams)**: 5 leistungsstarke integrierte Review-Teams und Unterstützung für bis zu 100 benutzerdefinierte Teams in paralleler oder sequenzieller Ausführung.
 - **Schneller Aufruf im Composer**: Experten oder Teams über das `@`-Kürzel oder die Roboter-Schaltfläche direkt mit Aufgabenbeispielen aufrufen.
 - **Native Konfigurationssynchronisation**: Konfigurieren Sie Zugangsorte (Standard: `both`) und Aufgabenvorschläge direkt über DSH `Config` und `configForms` mit Speicherung in `cordis.patch.yml`.

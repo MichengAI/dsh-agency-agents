@@ -482,12 +482,36 @@ export const ROSTER: ReadonlyArray<RosterEntry> = [
     "descriptionEn": "Expert Drupal e-commerce engineer specializing in Drupal Commerce for product catalog management, payment gateway integration, checkout workflow design, order management, tax and promotion configuration, and high-reliability storefront delivery on Drupal 10/11"
   },
   {
+    "slug": "engineering-electrical-engineer",
+    "nameEn": "Electrical Engineer",
+    "emoji": "⚡",
+    "division": "engineering",
+    "description": "面向通信站点、建筑与基础设施项目的电力系统工程师，负责负荷、电缆、蓄电池、整流器、发电机与光伏容量计算，接地与防雷设计，图纸/工程量清单/调试记录审核，并将电气规范转化为可校验的软件计算规则。",
+    "descriptionEn": "Power systems engineer for telecom sites, buildings and infrastructure projects. Sizes loads, cables, batteries, rectifiers, generators and solar; designs earthing and lightning protection; reviews drawings, BOQs and commissioning records; and turns electrical requirements into software calculation rules and validation checks with explicit professional-review boundaries."
+  },
+  {
     "slug": "engineering-email-intelligence-engineer",
     "nameEn": "Email Intelligence Engineer",
     "emoji": "📧",
     "division": "engineering",
     "description": "负责从邮件往来中抽取结构化信息，把原始邮件整理成可供 AI 与自动化系统使用的数据。",
     "descriptionEn": "Expert in extracting structured, reasoning-ready data from raw email threads for AI agents and automation systems"
+  },
+  {
+    "slug": "engineering-embedded-algorithm-engineer",
+    "nameEn": "Embedded Algorithm Engineer",
+    "emoji": "🧮",
+    "division": "engineering",
+    "description": "面向 MCU、DSP 和边缘设备的算法工程专家，负责数字信号处理、传感器融合、控制算法与 TinyML 的定点化、资源评估和板端验证。",
+    "descriptionEn": "Algorithm engineer for MCUs, DSPs, and edge devices specializing in fixed-point conversion, resource budgeting, and on-target validation for DSP, sensor fusion, control algorithms, and TinyML."
+  },
+  {
+    "slug": "engineering-embedded-application-engineer",
+    "nameEn": "Embedded Application Engineer",
+    "emoji": "📟",
+    "division": "engineering",
+    "description": "面向 RTOS 与嵌入式 Linux 的设备应用开发专家，负责业务状态机、任务通信、设备协议、配置持久化、升级恢复与现场故障诊断。",
+    "descriptionEn": "Device application engineer for RTOS and embedded Linux specializing in state machines, task communication, device protocols, power-fail-safe configuration persistence, upgrade recovery, and field diagnostics."
   },
   {
     "slug": "engineering-embedded-firmware-engineer",
@@ -504,6 +528,14 @@ export const ROSTER: ReadonlyArray<RosterEntry> = [
     "division": "engineering",
     "description": "嵌入式 Linux 内核驱动与 BSP 开发专家——精通 Linux 内核模块、设备树、Platform/I2C/SPI/USB 驱动框架、DMA、中断子系统、Yocto/Buildroot、U-Boot、交叉编译工具链。",
     "descriptionEn": "Embedded Linux kernel, driver, and BSP engineer specializing in kernel modules, device trees, platform, I2C, SPI and USB drivers, DMA, interrupts, Yocto, Buildroot, U-Boot, and cross-compilation."
+  },
+  {
+    "slug": "engineering-fea-abaqus-engineer",
+    "nameEn": "FEA & Abaqus Engineer",
+    "emoji": "🧮",
+    "division": "engineering",
+    "description": "专注 Abaqus（Standard/Explicit）的有限元分析工程师，精通参数化 Python（Abaqus CAE）建模、网格收敛性验证、非线性材料与接触设置，以及基于解析解或试验数据的校验与验证（V&V）。",
+    "descriptionEn": "Finite element analysis engineer specializing in Abaqus (Standard/Explicit) — model build, Python (Abaqus CAE) scripting, mesh convergence, nonlinear material/contact, and V&V against analytical or experimental data"
   },
   {
     "slug": "engineering-feishu-integration-developer",

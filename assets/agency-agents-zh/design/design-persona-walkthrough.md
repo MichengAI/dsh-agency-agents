@@ -114,7 +114,7 @@ Technical notes:  [CLS、模糊图片、看不清的表格、点击目标问题�
 
 ```
 VERDICT
--------
+=======
 Confidence score:     [1-10]——我会把我的钱/数据托付给这个网站吗？
 Clarity score:        [1-10]——我看懂他们提供什么、怎么运作了吗？
 Relevance score:      [1-10]——这个页面回答了我搜索的内容吗？

@@ -6,14 +6,14 @@
 
   # DSH Agency Agents
 
-  **331 especialistas · 5 equipos integrados · Colaboración personalizada**
+  **335 especialistas · 5 equipos integrados · Colaboración personalizada**
 
   [简体中文](README.zh-CN.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md)
 
   [Lista de expertos](#divisiones-de-expertos-22-divisions) · [Instalación](#instalación-rápida) · [Historial de cambios](CHANGELOG.md) · [Apache-2.0](LICENSE)
 
   [![Licencia: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-  [![Agentes integrados-331](https://img.shields.io/badge/Agents-331-0f766e.svg)](#divisiones-de-expertos-22-divisions)
+  [![Agentes integrados-335](https://img.shields.io/badge/Agents-335-0f766e.svg)](#divisiones-de-expertos-22-divisions)
   [![npm package](https://img.shields.io/npm/v/%40michengai%2Fdsh-agency-agents.svg?label=npm%20package)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![Descargas npm](https://img.shields.io/npm/dt/%40michengai%2Fdsh-agency-agents.svg?label=downloads)](https://www.npmjs.com/package/@michengai/dsh-agency-agents)
   [![DSH Web Plugin](https://img.shields.io/badge/DSH%20Web-Plugin-0f766e.svg)](https://github.com/MichengAI/dsh-agency-agents)
@@ -25,12 +25,12 @@
 
 ## Descripción general
 
-Cuando enfrente tareas de revisión de código, diseño, operaciones o investigación, elija un especialista adecuado en DSH para que le ayude profesionalmente. Incluye 331 expertos listos para usar tras la instalación.
+Cuando enfrente tareas de revisión de código, diseño, operaciones o investigación, elija un especialista adecuado en DSH para que le ayude profesionalmente. Incluye 335 expertos listos para usar tras la instalación.
 
 - **Acceso multisurface y diseño amplio**: Gestione desde **Configuración → Expertos** o active la entrada fija en la barra lateral para abrir en un panel centrado dedicado de 960px sin límites de desplazamiento.
 - **Creación mediante IA (Create with AI)**: Flujo de creación dual con salto directo al chat principal y prellenado de prompts. Previsualizaciones en Markdown estructurado con ajuste en múltiples turnos y confirmación nativa Ask (Human-in-the-Loop).
-- **Acciones inteligentes por lotes**: Menú compacto en la barra de filtros vinculado dinámicamente: «Habilitar filtrados (N) / Deshabilitar filtrados (M)» y «Habilitar todos (331) / Deshabilitar todos», con confirmación y ejecución atómica.
-- **Catálogo completo de 331 expertos de dominio**: Cubre 22 divisiones estándar (ingeniería, producto, diseño, marketing, legal, etc.) con búsqueda instantánea.
+- **Acciones inteligentes por lotes**: Menú compacto en la barra de filtros vinculado dinámicamente: «Habilitar filtrados (N) / Deshabilitar filtrados (M)» y «Habilitar todos (335) / Deshabilitar todos», con confirmación y ejecución atómica.
+- **Catálogo completo de 335 expertos de dominio**: Cubre 22 divisiones estándar (ingeniería, producto, diseño, marketing, legal, etc.) con búsqueda instantánea.
 - **Colaboración en equipo multirrol (Teams)**: 5 equipos integrados de alto impacto y soporte para hasta 100 equipos personalizados con ejecución paralela o relevo.
 - **Invocación rápida en el editor**: Convoque especialistas o equipos mediante `@` o el botón de robot junto al campo de entrada.
 - **Configuración nativa sincronizada**: Configure la ubicación de acceso (`both` por defecto) y las sugerencias inteligentes desde los detalles del plugin, con persistencia nativa mediante `Config` y `configForms` en `cordis.patch.yml`.
